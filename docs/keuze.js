@@ -1,7 +1,7 @@
 // De regels van de kleurkeuze: sferen, willekeurig kiezen, kleurboeken, geschiedenis en favorieten. Geen scherm en geen opslag.
 //   boeken         { id, titel, paginas, klaar: [nummers] }
 //   geschiedenis   { id, tijd, boek: { id, titel } of null, pagina, sfeer, manier, stiften: [codes], favoriet }, nieuwste eerst
-//                  Is de manier geen verrassing, dan staan de stiften per drie: licht, midden, donker.
+//                  Is de manier geen verrassing of foto, dan staan de stiften per drie: licht, midden, donker.
 import { oklab } from './cirkel.js';
 
 export const MAXSTIFTEN = 20, MAXPAGINAS = 500, MAXTITEL = 80, MAXBOEKEN = 200, MAXGESCHIEDENIS = 100, MAXFAVORIETEN = 300;
@@ -33,7 +33,8 @@ export function kiesStiften(codes, kleuren, aantal, toeval = Math.random, al = [
 // ---- Hoe combineren ----
 // Een code van Ohuhu bestaat uit letters (kleurfamilie), één cijfer (hoe fel) en een of twee cijfers (hoe donker).
 // Kleuren met dezelfde letters en hetzelfde eerste cijfer vormen een reeks: die mengen volgens Ohuhu goed.
-export const MANIEREN = { verrassing: 'Verrassing', reeks: 'Licht, midden, donker', buur: 'Buurkleuren', tegen: 'Tegengestelde kleuren', drie: 'Drie hoeken van de kleurencirkel' };
+export const MANIEREN = { verrassing: 'Verrassing', reeks: 'Licht, midden, donker', buur: 'Buurkleuren', tegen: 'Tegengestelde kleuren', drie: 'Drie hoeken van de kleurencirkel', foto: 'Uit een foto' };
+export const isLos = manier => manier === 'verrassing' || manier === 'foto'; // losse stiften, niet per drie in een reeks
 export const reeksNaam = code => /^([A-Z]+\d)\d{1,2}$/.exec(code)?.[1] ?? null;
 const hoek = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 
@@ -121,7 +122,7 @@ export function keurKeuze(k) {
   const boeken = k.boeken.map(b => { eis(isObject(b) && isId(b.id) && isTitel(b.titel) && isPagina(b.paginas) && Array.isArray(b.klaar) && b.klaar.every(n => isPagina(n, b.paginas)), 'kleurboek'); uniek(b.klaar, 'pagina'); return { id: b.id, titel: b.titel, paginas: b.paginas, klaar: [...b.klaar] }; });
   const geschiedenis = k.geschiedenis.map(g => {
     eis(isObject(g) && isId(g.id) && typeof g.tijd === 'string' && g.tijd.length <= 40 && (g.boek === null || (isObject(g.boek) && isId(g.boek.id) && isTitel(g.boek.titel))) && (g.pagina === null || (g.boek && isPagina(g.pagina))) && Object.hasOwn(SFEREN, g.sfeer) && Object.hasOwn(MANIEREN, g.manier ?? 'verrassing') && Array.isArray(g.stiften) && g.stiften.length <= MAXSTIFTEN && g.stiften.every(c => typeof c === 'string' && /^[A-Z0-9]{1,7}$/.test(c)) && typeof g.favoriet === 'boolean', 'geschiedenis');
-    uniek(g.stiften, 'stiften'); if ((g.manier ?? 'verrassing') !== 'verrassing') eis(g.stiften.length > 0 && g.stiften.length % 3 === 0, 'reeksen'); return { id: g.id, tijd: g.tijd, boek: g.boek && { id: g.boek.id, titel: g.boek.titel }, pagina: g.pagina, sfeer: g.sfeer, manier: g.manier ?? 'verrassing', stiften: [...g.stiften], favoriet: g.favoriet };
+    uniek(g.stiften, 'stiften'); if (!isLos(g.manier ?? 'verrassing')) eis(g.stiften.length > 0 && g.stiften.length % 3 === 0, 'reeksen'); return { id: g.id, tijd: g.tijd, boek: g.boek && { id: g.boek.id, titel: g.boek.titel }, pagina: g.pagina, sfeer: g.sfeer, manier: g.manier ?? 'verrassing', stiften: [...g.stiften], favoriet: g.favoriet };
   });
   uniek(boeken.map(b => b.id), 'kleurboek'); uniek(geschiedenis.map(g => g.id), 'geschiedenis');
   return { versie: 1, boeken, geschiedenis };

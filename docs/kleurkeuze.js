@@ -1,16 +1,17 @@
-// De schermen van de kleurkeuze: laten kiezen, kleurboeken, geschiedenis en favorieten.
-import { MAXSTIFTEN, MAXTITEL, SFEREN, MANIEREN, inSfeer, kiesStiften, drietallen, kiesReeks, kiesSamen, reeksNaam, kiesPagina, kiesBoek, vrijePaginas, voegBoekToe, wijzigBoek, verwijderBoek, zetPagina, onthoudKeuze, zetFavoriet, verwijderKeuze } from './keuze.js';
+// De schermen van de kleurkeuze: laten kiezen, kleuren uit een foto, kleurboeken, geschiedenis en favorieten.
+import { MAXSTIFTEN, MAXTITEL, SFEREN, MANIEREN, isLos, inSfeer, kiesStiften, drietallen, kiesReeks, kiesSamen, reeksNaam, kiesPagina, kiesBoek, vrijePaginas, voegBoekToe, wijzigBoek, verwijderBoek, zetPagina, onthoudKeuze, zetFavoriet, verwijderKeuze } from './keuze.js';
+import { MINKLEUREN, MAXKLEUREN, telKleuren, kiesUitFoto, oordeel } from './foto.js';
 import { netjes } from './zoeken.js';
 import { alleKleuren, nuInTas } from './tas.js';
 import { magBewaren, uitleg } from './toestel.js';
 import { el } from './scherm.js';
-import { toon, sluit, sluitNaarBoven, mis, p, knop, tekstknop, keuze as regel, dop, waar, datum, aantal } from './venster.js';
+import { toon, sluit, sluitNaarBoven, mis, p, knop, tekstknop, keuze as regel, dop, waar, datum, aantal, alsHetWisselt } from './venster.js';
 
 const nieuwId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-const titelVan = g => [g.boek?.titel, g.pagina && `pagina ${g.pagina}`, g.stiften.length ? aantal(g.stiften.length, 'stift', 'stiften') : null].filter(Boolean).join(' · ');
+const titelVan = g => [g.manier === 'foto' && 'Foto', g.boek?.titel, g.pagina && `pagina ${g.pagina}`, g.stiften.length ? aantal(g.stiften.length, 'stift', 'stiften') : null].filter(Boolean).join(' · ');
 
 export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
-  const wens = { boek: 'willekeurig', pagina: true, aantal: 5, sfeer: 'alles', manier: 'verrassing', reeksen: 2 }; // blijft staan zolang de app open is
+  const wens = { boek: 'willekeurig', pagina: true, aantal: 5, sfeer: 'alles', manier: 'verrassing', reeksen: 2, uitFoto: 6 }; // blijft staan zolang de app open is
   let enkelFavoriet = false;
   const vanOhuhu = new Set(lijst.map(k => k.code));
   const kleuren = () => alleKleuren(lijst, tas.stand);
@@ -67,7 +68,8 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
       kleur.fout ? p(kleur.fout.message, 'waarschuwing') : null,
       boeken.length ? el('label', { htmlFor: 'keuzeBoek', textContent: 'Kleurboek' }) : null, boeken.length ? boek : p('Voeg je kleurboeken toe, dan kiest de app ook een boek en een pagina.'), paginaRij,
       el('h3', { textContent: 'Hoe combineren?' }), el('div', { className: 'sferen', role: 'group', ariaLabel: 'Hoe combineren' }, ...wijzen), wijzeUitleg, telKop, telRij, sferen,
-      el('div', { className: 'onderaan' }, regel('Mijn kleurboeken', boeken.length ? aantal(boeken.length, 'kleurboek', 'kleurboeken') : 'Nog geen kleurboek toegevoegd', boekenLijst),
+      el('div', { className: 'onderaan' }, regel('Kleuren uit een foto', 'Zoekt markers in je tas die bij een foto passen', () => fotoBestand.click()),
+        regel('Mijn kleurboeken', boeken.length ? aantal(boeken.length, 'kleurboek', 'kleurboeken') : 'Nog geen kleurboek toegevoegd', boekenLijst),
         regel('Geschiedenis en favorieten', kleur.data.geschiedenis.length ? `${aantal(kleur.data.geschiedenis.length, 'keuze', 'keuzes')} bewaard` : 'Nog niets gekozen', geschiedenis))], [ga]);
     kijk();
   }
@@ -99,7 +101,7 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
   }
   // Reeksen staan apart, telkens van licht naar donker.
   function stiftLijst(k, extra = () => null) {
-    if (k.manier === 'verrassing') return [el('ol', { className: 'stappen stiften' }, ...k.stiften.map(c => stiftRij(c, extra(c))))];
+    if (isLos(k.manier)) return [el('ol', { className: 'stappen stiften' }, ...k.stiften.map(c => stiftRij(c, extra(c))))];
     return Array.from({ length: k.stiften.length / 3 }, (_, i) => k.stiften.slice(i * 3, i * 3 + 3)).flatMap(r => [el('h4', { textContent: `Reeks ${reeksNaam(r[0]) ?? ''}` }), el('ol', { className: 'stappen stiften' }, ...r.map((c, i) => stiftRij(c, null, ['Licht', 'Midden', 'Donker'][i])))]);
   }
   const kopVan = k => aantal(k.stiften.length, 'stift', 'stiften') + (k.sfeer === 'alles' ? '' : ` · ${SFEREN[k.sfeer].naam.toLowerCase()}`) + (k.manier === 'verrassing' ? '' : ` · ${MANIEREN[k.manier].toLowerCase()}`);
@@ -127,6 +129,36 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
     const item = { id: nieuwId(), tijd: new Date().toISOString(), ...k, favoriet: false }, klaar = () => { if (!k.stiften.length && kleur.data.geschiedenis.some(g => g.id === item.id)) return bekijk(item.id); sluitNaarBoven(); if (k.stiften.length) toonInTas(titelVan(item), k.stiften); };
     if (!magBewaren || kleur.fout) return klaar(); // kiezen kan altijd, onthouden niet
     await bewaar(nu => onthoudKeuze(nu, item), klaar);
+  }
+
+  // ---- Kleuren uit een foto ----
+  // De foto wordt enkel hier op het scherm verkleind en bekeken. Ze wordt nergens bewaard of verstuurd.
+  const fotoBestand = el('input', { type: 'file', accept: 'image/*', hidden: true, id: 'fotoBestand' }); document.body.append(fotoBestand);
+  fotoBestand.onchange = async () => {
+    const [f] = fotoBestand.files; if (!f) return; fotoBestand.value = '';
+    let geldig = true; toon('Kleuren uit een foto', [p('Even kijken naar je foto…')]); alsHetWisselt(() => { geldig = false; });
+    const adres = URL.createObjectURL(f);
+    try {
+      const beeld = new Image(); beeld.src = adres;
+      try { await beeld.decode(); } catch { throw new Error('Deze foto kan niet geopend worden. Kies een andere foto.'); }
+      const klein = (bron, b, h, max, zacht) => { const s = Math.min(1, max / Math.max(b, h)), c = el('canvas', { width: Math.max(1, Math.round(b * s)), height: Math.max(1, Math.round(h * s)) }), x = c.getContext('2d'); x.imageSmoothingEnabled = zacht; x.imageSmoothingQuality = 'high'; x.drawImage(bron, 0, 0, c.width, c.height); return [c, x]; };
+      // Voor het tellen niet verzachten: dat mengt buurkleuren tot tinten die niet in de foto zitten.
+      const [voorbeeld] = klein(beeld, beeld.naturalWidth, beeld.naturalHeight, 900, true), [c, x] = klein(voorbeeld, voorbeeld.width, voorbeeld.height, 180, false); voorbeeld.className = 'foto'; voorbeeld.setAttribute('role', 'img'); voorbeeld.setAttribute('aria-label', 'Je foto');
+      const punten = telKleuren(x.getImageData(0, 0, c.width, c.height).data);
+      if (geldig) fotoUitslag({ voorbeeld, punten });
+    } catch (x) { if (geldig) mis(x); } finally { URL.revokeObjectURL(adres); }
+  };
+  function fotoUitslag(foto) {
+    const gevonden = kiesUitFoto(foto.punten, wens.uitFoto, inDeTas(), kleuren()), stap = n => { wens.uitFoto += n; fotoUitslag(foto); }, ander = () => fotoBestand.click();
+    if (!gevonden.length) return toon('Kleuren uit een foto', [foto.voorbeeld, p(foto.punten.length ? 'Er zitten geen markers in je tas om mee te vergelijken.' : 'In deze foto vindt de app enkel wit.')], [knop('Terug', start), knop('Andere foto', ander, 'hoofd')]);
+    const teller = (tekst, ariaLabel, n, uit) => el('button', { type: 'button', className: 'knop', textContent: tekst, ariaLabel, disabled: uit, onclick: () => { stap(n); document.querySelector(`#venster [aria-label="${ariaLabel}"]:not(:disabled)`)?.focus(); } });
+    toon('Kleuren uit een foto', [foto.voorbeeld, p('De foto blijft op je toestel en wordt niet bewaard.', 'klein'),
+      el('div', { className: 'tussenkop' }, el('h3', { textContent: 'Hoeveel kleuren?' }), tekstknop('Andere foto', ander)),
+      el('div', { className: 'teller' }, teller('−', 'Eén kleur minder', -1, wens.uitFoto <= MINKLEUREN), el('output', { textContent: aantal(wens.uitFoto, 'kleur', 'kleuren') }), teller('+', 'Eén kleur meer', 1, wens.uitFoto >= MAXKLEUREN)),
+      gevonden.length < wens.uitFoto ? p(`De app vindt in deze foto maar ${aantal(gevonden.length, 'kleur', 'kleuren')} waarvoor je een andere marker nodig hebt.`, 'klein') : null,
+      el('ol', { className: 'stappen stiften uitfoto' }, ...gevonden.map(g => { const li = stiftRij(g.code, null, oordeel(g.afstand)), staal = el('i', { className: 'fotokleur' }); staal.style.background = g.hex; li.prepend(staal); return li; })),
+      p('Links de kleur uit je foto, daarnaast de marker. Fluo markers doen niet mee, omdat die in het echt feller zijn dan op het scherm.', 'klein')
+    ], [knop('Terug', start), knop('Ik neem deze', () => neem({ boek: null, pagina: null, sfeer: 'alles', manier: 'foto', stiften: gevonden.map(g => g.code) }), 'hoofd')]);
   }
 
   // ---- Geschiedenis en favorieten ----

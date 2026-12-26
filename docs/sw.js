@@ -1,8 +1,8 @@
 // Bewaart de app op het toestel, zodat ze zonder internet werkt.
 // VERSIE wordt ingevuld door: node controle/versie.mjs --zet
-const VERSIE = '24-741d7400';
+const VERSIE = '28-23860917';
 const VOOR = 'wegwijzer-', OPSLAG = VOOR + VERSIE;
-const BESTANDEN = ['./', 'stijl.css', 'app.js', 'zoeken.js', 'toestel.js', 'cirkel.js', 'tas.js', 'opslag.js', 'beheer.js', 'rekenaar.js', 'keuze.js', 'kleurkeuze.js', 'venster.js', 'scherm.js', 'manifest.json', 'data/indeling.json', 'data/kleuren.json', 'iconen/icoon-180.png', 'iconen/icoon-192.png', 'iconen/icoon-512.png'];
+const BESTANDEN = ['./', 'stijl.css', 'app.js', 'zoeken.js', 'toestel.js', 'cirkel.js', 'tas.js', 'opslag.js', 'beheer.js', 'rekenaar.js', 'keuze.js', 'foto.js', 'kleurkeuze.js', 'venster.js', 'scherm.js', 'manifest.json', 'data/indeling.json', 'data/kleuren.json', 'iconen/icoon-180.png', 'iconen/icoon-192.png', 'iconen/icoon-512.png'];
 
 // Alles of niets: mislukt één bestand, dan blijft de vorige versie gewoon werken.
 self.addEventListener('install', e => e.waitUntil(

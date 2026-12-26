@@ -95,6 +95,8 @@ body.vult { --balk: 64px; }
 .invoer { margin-bottom: 16px; }
 .invoer.kort { width: 120px; }
 .inhoud h4 { margin: 14px 0 0; font-size: 15px; color: var(--zacht); }
+.foto { display: block; max-width: 100%; max-height: min(260px, 32dvh); margin: 4px auto 0; border-radius: 10px; }
+.fotokleur { flex: none; width: 52px; height: 52px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .2); }
 .aanvink { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 4px 0; font-weight: 400; cursor: pointer; }
 .aanvink input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--accent); }
 .inhoud .teller { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
