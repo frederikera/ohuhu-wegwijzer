@@ -13,14 +13,20 @@ async function metOpslag(soort, werk) {
     await af; return uit;
   } finally { db.close(); }
 }
-export const lees = () => metOpslag('readonly', async o => ({ nu: await vraag(o.get('nu')), reserve: await vraag(o.get('reserve')), backup: await vraag(o.get('backup')) }));
+export const lees = () => metOpslag('readonly', async o => Object.fromEntries(await Promise.all(['nu', 'reserve', 'backup', 'kleurkeuze', 'reserveKeuze'].map(async s => [s, await vraag(o.get(s))]))));
 
 // revisie telt elke wijziging. Zo merkt de app het als een ander venster intussen iets veranderde.
-export const bewaar = (stand, revisie, reserve) => metOpslag('readwrite', async o => {
-  const nu = await vraag(o.get('nu'));
-  if ((nu?.revisie ?? 0) !== revisie) throw Object.assign(new Error('De tas is in een ander venster gewijzigd. Sluit de app en open ze opnieuw.'), { anderVenster: true });
-  if (reserve !== undefined) o.put(reserve, 'reserve');
-  o.put({ revisie: revisie + 1, stand }, 'nu');
+async function volgende(o, sleutel, revisie) {
+  if (((await vraag(o.get(sleutel)))?.revisie ?? 0) !== revisie) throw Object.assign(new Error('Je gegevens zijn in een ander venster gewijzigd. Sluit de app en open ze opnieuw.'), { anderVenster: true });
   return revisie + 1;
+}
+export const bewaar = (stand, revisie) => metOpslag('readwrite', async o => { const r = await volgende(o, 'nu', revisie); o.put({ revisie: r, stand }, 'nu'); return r; });
+export const bewaarKeuze = (data, revisie) => metOpslag('readwrite', async o => { const r = await volgende(o, 'kleurkeuze', revisie); o.put({ revisie: r, data }, 'kleurkeuze'); return r; });
+// Een back-up terugzetten: de tas en de kleurkeuze samen, of geen van beide. Zonder 'keuze' blijft de kleurkeuze staan.
+export const vervangAlles = ({ stand, revisie, reserve, keuze, keuzeRevisie, reserveKeuze }) => metOpslag('readwrite', async o => {
+  const uit = { revisie: await volgende(o, 'nu', revisie), keuzeRevisie: keuze ? await volgende(o, 'kleurkeuze', keuzeRevisie) : keuzeRevisie };
+  if (reserve) { o.put(reserve, 'reserve'); if (reserveKeuze) o.put(reserveKeuze, 'reserveKeuze'); else o.delete('reserveKeuze'); }
+  o.put({ revisie: uit.revisie, stand }, 'nu'); if (keuze) o.put({ revisie: uit.keuzeRevisie, data: keuze }, 'kleurkeuze');
+  return uit;
 });
 export const onthoudBackup = tijd => metOpslag('readwrite', async o => { o.put(tijd, 'backup'); });

@@ -1,8 +1,10 @@
 import { maakZoeker, netjes } from './zoeken.js';
 import { KOL } from './cirkel.js';
 import { MAXCODE, plek, beginStand, alleKleuren, keurStand, nuInTas, nogTeDoen, vinkje } from './tas.js';
-import { lees, bewaar } from './opslag.js';
+import { legeKeuze, keurKeuze } from './keuze.js';
+import { lees, bewaar, bewaarKeuze, vervangAlles } from './opslag.js';
 import { maakBeheer } from './beheer.js';
+import { maakKleurkeuze } from './kleurkeuze.js';
 import { el, verf } from './scherm.js';
 
 const $ = id => document.getElementById(id), veld = $('zoekveld'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), balk = $('balk'), beheerKnop = $('beheer');
@@ -23,18 +25,28 @@ try {
 
 function start(indeling, lijst, stand, bewaard, fout) {
   let zoeker, ligging, vakken, alle, nummers, revisie = bewaard.nu?.revisie ?? 0, rij = Promise.resolve(), enkel = false, getypt = false;
+  let keuze = legeKeuze(), keuzeRevisie = bewaard.kleurkeuze?.revisie ?? 0, keuzeFout = null, groep = null; // groep = de gekozen stiften die nu oplichten in de tas
+  if (bewaard.kleurkeuze) try { keuze = keurKeuze(bewaard.kleurkeuze.data); } catch (f) { console.error(f); keuzeFout = new Error('Je kleurboeken en geschiedenis konden niet gelezen worden. Zet een back-up terug via Beheer.'); }
 
   // Alles wat de tas wijzigt, loopt langs hier: eerst bewaren op het toestel, dan pas tonen.
   const naElkaar = werk => { const p = rij.then(werk); rij = p.catch(() => {}); return p; };
   const tas = {
-    get stand() { return stand; }, fout, backup: bewaard.backup, reserve: bewaard.reserve ? keurReserve(bewaard.reserve) : null,
+    get stand() { return stand; }, fout, backup: bewaard.backup, reserve: bewaard.reserve ? keurReserve(bewaard.reserve) : null, reserveKeuze: keurReserveKeuze(bewaard.reserveKeuze),
     oudeKleur: code => stand.vorige.map(v => v.kleuren[code]?.hex).findLast(Boolean),
     wijzig: maak => naElkaar(async () => { const nieuw = maak(stand); revisie = await bewaar(nieuw, revisie); stand = nieuw; bouw(); }),
-    vervang: nieuw => naElkaar(async () => { const oud = tas.fout ? undefined : stand; revisie = await bewaar(nieuw, revisie, oud); if (oud) tas.reserve = oud; tas.fout = null; stand = nieuw; bouw(); })
+    vervang: (nieuw, k) => naElkaar(async () => {
+      const oud = tas.fout ? null : stand, oudeKeuze = k && !keuzeFout ? keuze : null;
+      ({ revisie, keuzeRevisie } = await vervangAlles({ stand: nieuw, revisie, reserve: oud, keuze: k, keuzeRevisie, reserveKeuze: oudeKeuze }));
+      if (oud) { tas.reserve = oud; tas.reserveKeuze = oudeKeuze; } if (k) { keuze = k; keuzeFout = null; }
+      tas.fout = null; stand = nieuw; groep = null; bouw();
+    })
   };
+  const kleur = { get data() { return keuze; }, get fout() { return keuzeFout; }, wijzig: maak => naElkaar(async () => { const nieuw = maak(keuze); keuzeRevisie = await bewaarKeuze(nieuw, keuzeRevisie); keuze = nieuw; }) };
+  function keurReserveKeuze(k) { try { return k ? keurKeuze(k) : null; } catch { return null; } }
   function keurReserve(r) { try { return keurStand(r, lijst, indeling.families); } catch { return null; } }
   const kies = code => { getypt = false; veld.value = code; toon(); };
-  const beheer = maakBeheer({ lijst, families: indeling.families, tas, kies, gezocht: () => netjes(veld.value) });
+  const beheer = maakBeheer({ lijst, families: indeling.families, tas, kleur, kies, gezocht: () => netjes(veld.value) });
+  const kleurkeuze = maakKleurkeuze({ lijst, tas, kleur, toonInTas: (titel, codes) => { groep = { titel, codes }; kies(''); } });
 
   // Zet de tas op het scherm volgens de huidige stand.
   function bouw() {
@@ -71,7 +83,8 @@ function start(indeling, lijst, stand, bewaard, fout) {
     const nu = ligging[p.code]; if (nu === (p.rij - 1) * KOL + p.kolom - 1) return null;
     return nu === undefined ? 'Nog niet in de tas gestoken' : nu === null ? 'Ligt nu nog opzij' : `Ligt nu nog op rij ${plek(nu).rij}, kolom ${plek(nu).kolom}`;
   }
-  function teken({ code, soort, plek: p, begint, lijktOp, bekend }) {
+  function teken({ code, soort, plek: p, begint, lijktOp, bekend }, samen) {
+    if (samen.length) return [lijstje(groep.titel, samen.map(knop)), el('button', { type: 'button', className: 'knop klaar', textContent: 'Klaar', onclick: () => { groep = null; toon(); } })];
     if (soort === 'leeg') return [el('p', { className: 'uitleg', textContent: tas.fout ? tas.fout.message : 'Typ een code of tik op een dop om de plaats te zien.' })];
     if (soort === 'deel') return [lijstje(begint.length === 1 ? `1 code begint met ${code}` : `${begint.length} codes beginnen met ${code}`, [...begint.map(knop), ...(bekend ? [erbij(code)] : [])])];
     if (soort !== 'gevonden') {
@@ -106,11 +119,11 @@ function start(indeling, lijst, stand, bewaard, fout) {
   }
 
   function toon() {
-    const uitslag = zoeker.zoek(veld.value), { plek: p } = uitslag;
+    const uitslag = zoeker.zoek(veld.value), { plek: p } = uitslag, samen = uitslag.soort === 'leeg' && groep ? groep.codes.filter(c => zoeker.plaats.has(c)) : [];
     wis.hidden = !veld.value; tekenBalk(p);
-    antwoord.replaceChildren(...teken(uitslag));
-    vak.classList.toggle('zoekt', !!p || uitslag.soort === 'deel');
-    vakken.forEach((e, code) => { e.classList.toggle('past', !p && uitslag.begint.includes(code)); e.setAttribute('aria-pressed', code === p?.code); });
+    antwoord.replaceChildren(...teken(uitslag, samen));
+    vak.classList.toggle('zoekt', !!p || uitslag.soort === 'deel' || samen.length > 0);
+    vakken.forEach((e, code) => { e.classList.toggle('past', samen.includes(code) || (!p && uitslag.begint.includes(code))); e.setAttribute('aria-pressed', code === p?.code); });
     alle.forEach(v => {
       const zelfdeRij = v.rij === p?.rij, zelfdeKolom = v.kolom === p?.kolom;
       v.e.classList.toggle('hier', zelfdeRij && zelfdeKolom);
@@ -139,11 +152,12 @@ function start(indeling, lijst, stand, bewaard, fout) {
   });
   wis.addEventListener('click', () => { veld.value = ''; toon(); veld.focus(); });
   beheerKnop.addEventListener('click', beheer.menu); beheerKnop.disabled = false;
+  $('kleurkeuze').addEventListener('click', kleurkeuze.start); $('kleurkeuze').disabled = false;
   vak.addEventListener('click', e => { const v = e.target.closest('button.vak'); if (v) { veld.blur(); kies(v.dataset.code); } });
   // Met een los toetsenbord mag je gewoon beginnen typen, ook als het codeveld niet gekozen is.
   document.addEventListener('keydown', e => {
     if ($('venster').open) return;
-    if (e.key === 'Escape') { veld.value = ''; toon(); }
+    if (e.key === 'Escape') { if (!veld.value) groep = null; veld.value = ''; toon(); }
     else if (e.target !== veld && e.key.length === 1 && netjes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) veld.focus();
   });
   bouw();

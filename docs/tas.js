@@ -7,6 +7,7 @@
 //   stappen     de verhuislijst, met wat al afgevinkt is
 //   ontbreekt   markers zonder vinkje: ze hebben een plaats, maar zitten nog niet in de tas
 import { KOL, N, VAST, gesplitst } from './cirkel.js';
+import { isLeeg, keurKeuze } from './keuze.js';
 
 export const MAXCODE = 7, MAXVORIGE = 100;
 export const plek = i => ({ rij: Math.floor(i / KOL) + 1, kolom: i % KOL + 1 });
@@ -85,8 +86,8 @@ export function zetOntbreekt(stand, codes) {
 }
 export const vinkje = (stand, code, aan) => zetOntbreekt(stand, aan ? stand.ontbreekt.filter(c => c !== code) : [...stand.ontbreekt, code]);
 
-// Versie 2 bevat ook vinkjes. Zonder ontbrekende markers blijft het versie 1.
-export const maakBackup = (stand, tijd) => JSON.stringify({ app: 'wegwijzer', soort: 'back-up', versie: stand.ontbreekt.length ? 2 : 1, gemaakt: tijd, stand }, null, 1);
+// Versie 3 bevat ook de kleurkeuze, versie 2 de vinkjes. Zijn die er niet, dan blijft het versie 1.
+export const maakBackup = (stand, tijd, keuze = null) => JSON.stringify({ app: 'wegwijzer', soort: 'back-up', versie: keuze && !isLeeg(keuze) ? 3 : stand.ontbreekt.length ? 2 : 1, gemaakt: tijd, stand, ...(keuze && !isLeeg(keuze) ? { kleurkeuze: keuze } : {}) }, null, 1);
 
 // Kijkt een stand helemaal na en geeft een schone kopie terug. Klopt er iets niet, dan volgt een fout en verandert er niets.
 export function keurStand(s, lijst, families) {
@@ -123,6 +124,6 @@ export function keurStand(s, lijst, families) {
 export function leesBackup(tekst, lijst, families) {
   let b; try { b = JSON.parse(tekst); } catch { throw new Error('Dit is geen back-up van Wegwijzer.'); }
   if (b?.app !== 'wegwijzer' || b.soort !== 'back-up') throw new Error('Dit is geen back-up van Wegwijzer.');
-  if (b.versie !== 1 && b.versie !== 2) throw new Error('Deze back-up komt uit een nieuwere versie van de app. Vernieuw de app eerst.');
-  try { return { stand: keurStand(b.stand, lijst, families), gemaakt: String(b.gemaakt) }; } catch (f) { throw new Error('Deze back-up is beschadigd en wordt niet gebruikt. ' + f.message); }
+  if (![1, 2, 3].includes(b.versie)) throw new Error('Deze back-up komt uit een nieuwere versie van de app. Vernieuw de app eerst.');
+  try { return { stand: keurStand(b.stand, lijst, families), keuze: b.versie === 3 ? keurKeuze(b.kleurkeuze) : null, gemaakt: String(b.gemaakt) }; } catch (f) { throw new Error('Deze back-up is beschadigd en wordt niet gebruikt. ' + f.message); }
 }
