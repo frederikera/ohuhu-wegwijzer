@@ -4,7 +4,7 @@
   --papier: #fff; --inkt: #1d1f24; --zacht: #5b606b; --lijn: #c9cdd5; --knop: #eef0f4;
   --tas: #212329; --vak: #15161a; --vakrand: #34373f; --spoor: #4d5260; --nummer: #b4b8c2;
   --accent: #0b57d0; --op-accent: #fff; --let-op: #fff3d1; --nog: #a33b00;
-  --boven: 0px;
+  --boven: 0px; --balk: 0px;
 }
 /* Op het beginscherm vervaagt de iPad wat vlak onder de statusbalk staat. */
 @media (display-mode: standalone) { :root { --boven: 16px; } }
@@ -12,10 +12,11 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
+  /* --balk is de hoogte van de balk met vinkjes. Die staat er enkel als er markers ontbreken. */
   /* Een vakje is zo groot als de breedte en de hoogte toelaten. */
-  --cel: clamp(32px, min((100vw - 74px) / 21, (100dvh - 172px - var(--boven)) / 14), 64px);
+  --cel: clamp(32px, min((100vw - 74px) / 21, (100dvh - 172px - var(--boven) - var(--balk)) / 14), 64px);
   /* Is er hoogte over, zoals op een rechtopstaande iPad, dan worden de rijen hoger en is tikken makkelijker. */
-  --hoog: clamp(var(--cel), (100dvh - 200px - var(--boven)) / 14, var(--cel) * 1.35);
+  --hoog: clamp(var(--cel), (100dvh - 200px - var(--boven) - var(--balk)) / 14, var(--cel) * 1.35);
   margin: 0; background: var(--papier); color: var(--inkt);
   font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 }
@@ -55,6 +56,13 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .reeks::-webkit-scrollbar { display: none; }
 .kies { flex: none; height: 44px; min-width: 60px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--k); color: var(--t); font-weight: 600; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .2); }
 
+body.vult { --balk: 64px; }
+#balk { display: flex; align-items: center; gap: 16px; height: 52px; margin-bottom: 12px; }
+#balk .teller { flex: none; width: 190px; }
+#balk .teller strong { font-variant-numeric: tabular-nums; }
+#balk .teller progress { display: block; height: 8px; margin-top: 4px; }
+#balk p { flex: 1; margin: 0; font-size: 15px; line-height: 1.25; color: var(--zacht); }
+#balk .knop { flex: none; }
 #rol { overflow-x: auto; border-radius: 14px; }
 #tas {
   display: grid; grid-template-columns: 26px repeat(21, var(--cel)); grid-template-rows: 24px repeat(14, var(--hoog));
@@ -71,9 +79,12 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .vak b.lang { font-size: calc(var(--cel) * .25); letter-spacing: -.035em; }
 #tas.zoekt .vak b { opacity: .3; }
 #tas.zoekt .vak.past b { opacity: 1; }
+/* Een holle dop ontbreekt nog in de tas. */
+.vak.ontbreekt b { background: none; color: #fff; box-shadow: inset 0 0 0 3px var(--k), 0 0 0 1px rgb(255 255 255 / .3); }
+#tas.enkel .vak[data-code]:not(.ontbreekt):not(.hier):not(.past) b { visibility: hidden; }
 .vak.spoor { background: var(--spoor); }
 #tas .vak.hier { z-index: 2; }
-#tas .vak.hier b { opacity: 1; box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--accent); }
+#tas .vak.hier b { opacity: 1; background: var(--k); color: var(--t); box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--accent); }
 .vak:focus-visible { z-index: 3; }
 
 footer { max-width: 100ch; margin: 0 auto; padding: 12px 16px 20px; text-align: center; font-size: 13px; color: var(--zacht); }
@@ -135,15 +146,18 @@ footer { max-width: 100ch; margin: 0 auto; padding: 12px 16px 20px; text-align: 
 .kaart .anders { box-shadow: 0 0 0 2px var(--tas), 0 0 0 4px #fff; z-index: 1; }
 progress { width: 100%; height: 12px; accent-color: var(--accent); }
 
-@media (max-width: 1000px) {
+@media (max-width: 1000px), (max-height: 760px) {
   header { gap: 14px; }
   #zoekform { width: 196px; }
   #antwoord { gap: 12px; }
   .dop { width: 64px; height: 64px; font-size: 16px; }
   .plek strong { font-size: 25px; }
+  #balk { gap: 12px; }
+  #balk .teller { width: 160px; }
   .extra { font-size: 14px; gap: 8px; line-height: 1.2; }
 }
 @media (max-width: 700px) {
   header { flex-wrap: wrap; height: auto; padding-top: 12px; gap: 12px; }
   #zoekform, #antwoord { width: 100%; flex: 0 0 100%; }
+  #balk { flex-wrap: wrap; height: auto; }
 }

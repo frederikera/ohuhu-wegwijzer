@@ -1,11 +1,11 @@
 import { maakZoeker, netjes } from './zoeken.js';
 import { KOL } from './cirkel.js';
-import { MAXCODE, plek, beginStand, alleKleuren, keurStand, nuInTas, nogTeDoen } from './tas.js';
+import { MAXCODE, plek, beginStand, alleKleuren, keurStand, nuInTas, nogTeDoen, vinkje } from './tas.js';
 import { lees, bewaar } from './opslag.js';
 import { maakBeheer } from './beheer.js';
 import { el, verf } from './scherm.js';
 
-const $ = id => document.getElementById(id), veld = $('zoekveld'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), beheerKnop = $('beheer');
+const $ = id => document.getElementById(id), veld = $('zoekveld'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), balk = $('balk'), beheerKnop = $('beheer');
 const haal = async pad => { const a = await fetch(pad); if (!a.ok) throw new Error(pad); return a.json(); };
 
 try {
@@ -22,7 +22,7 @@ try {
 }
 
 function start(indeling, lijst, stand, bewaard, fout) {
-  let zoeker, ligging, vakken, alle, nummers, revisie = bewaard.nu?.revisie ?? 0, rij = Promise.resolve();
+  let zoeker, ligging, vakken, alle, nummers, revisie = bewaard.nu?.revisie ?? 0, rij = Promise.resolve(), enkel = false, getypt = false;
 
   // Alles wat de tas wijzigt, loopt langs hier: eerst bewaren op het toestel, dan pas tonen.
   const naElkaar = werk => { const p = rij.then(werk); rij = p.catch(() => {}); return p; };
@@ -33,7 +33,7 @@ function start(indeling, lijst, stand, bewaard, fout) {
     vervang: nieuw => naElkaar(async () => { const oud = tas.fout ? undefined : stand; revisie = await bewaar(nieuw, revisie, oud); if (oud) tas.reserve = oud; tas.fout = null; stand = nieuw; bouw(); })
   };
   function keurReserve(r) { try { return keurStand(r, lijst, indeling.families); } catch { return null; } }
-  const kies = code => { veld.value = code; toon(); };
+  const kies = code => { getypt = false; veld.value = code; toon(); };
   const beheer = maakBeheer({ lijst, families: indeling.families, tas, kies, gezocht: () => netjes(veld.value) });
 
   // Zet de tas op het scherm volgens de huidige stand.
@@ -46,10 +46,10 @@ function start(indeling, lijst, stand, bewaard, fout) {
     rijen.forEach((codes, r) => {
       uit.push(nummer(r + 1, 'rij'));
       codes.forEach((code, k) => {
-        const e = el(code ? 'button' : 'div', { className: 'vak' });
+        const mist = stand.ontbreekt.includes(code), e = el(code ? 'button' : 'div', { className: mist ? 'vak ontbreekt' : 'vak' });
         if (code) {
           const p = zoeker.plaats.get(code);
-          e.type = 'button'; e.dataset.code = code; e.ariaLabel = `${code}, rij ${r + 1}, kolom ${k + 1}, ${p.familie}`;
+          e.type = 'button'; e.dataset.code = code; e.ariaLabel = `${code}, rij ${r + 1}, kolom ${k + 1}, ${p.familie}${mist ? ', ontbreekt nog' : ''}`;
           e.append(verf(el('b', { className: code.length > 5 ? 'erglang' : code.length > 4 ? 'lang' : '', textContent: code }), p.hex));
           vakken.set(code, e);
         }
@@ -86,9 +86,28 @@ function start(indeling, lijst, stand, bewaard, fout) {
     return uit;
   }
 
+  // De balk met vinkjes: enkel zichtbaar zolang er markers ontbreken.
+  async function vink(code, aan) {
+    if (aan) { veld.value = ''; if (getypt) veld.focus(); } // klaar voor de volgende code
+    try { await tas.wijzig(nu => vinkje(nu, code, aan)); if (!stand.ontbreekt.length) beheer.allesGeplaatst(); } catch (f) { beheer.mis(f); }
+  }
+  function tekenBalk(p) {
+    const mist = stand.ontbreekt.length, n = stand.raster.filter(Boolean).length, open = nogTeDoen(stand);
+    balk.hidden = !mist; document.body.classList.toggle('vult', !!mist); vak.classList.toggle('enkel', enkel && !!mist);
+    if (!mist) { enkel = false; return balk.replaceChildren(); }
+    const knopje = (tekst, doe, klas = '') => el('button', { type: 'button', className: 'knop ' + klas, textContent: tekst, onclick: doe });
+    const uit = [el('div', { className: 'teller' }, el('strong', { textContent: `${n - mist} van ${n} in de tas` }), el('progress', { max: n, value: n - mist, ariaLabel: 'Hoeveel er al in de tas zit' }))];
+    if (open) uit.push(el('p', { textContent: 'Werk eerst je verhuislijst af. Daarna kun je verder met de vinkjes.' }), knopje('Verhuislijst', beheer.verhuislijst, 'hoofd'));
+    else if (!p) uit.push(el('p', { textContent: 'Zoek een marker en zet zijn vinkje aan zodra hij in de tas zit. Holle doppen ontbreken nog.' }));
+    else if (stand.ontbreekt.includes(p.code)) uit.push(el('p', { textContent: `Steek ${p.code} op zijn plaats.` }), knopje(`✓ ${p.code} zit erin`, () => vink(p.code, true), 'hoofd'));
+    else uit.push(el('p', { textContent: `${p.code} zit al in de tas. Heb je er nog een in je hand, dan is dat een dubbele: leg hem apart.` }), knopje('Vinkje uit', () => vink(p.code, false)));
+    const filter = knopje(enkel ? 'Toon alles' : 'Enkel wat ontbreekt', () => { enkel = !enkel; toon(); });
+    balk.replaceChildren(...uit, filter);
+  }
+
   function toon() {
     const uitslag = zoeker.zoek(veld.value), { plek: p } = uitslag;
-    wis.hidden = !veld.value;
+    wis.hidden = !veld.value; tekenBalk(p);
     antwoord.replaceChildren(...teken(uitslag));
     vak.classList.toggle('zoekt', !!p || uitslag.soort === 'deel');
     vakken.forEach((e, code) => { e.classList.toggle('past', !p && uitslag.begint.includes(code)); e.setAttribute('aria-pressed', code === p?.code); });
@@ -104,6 +123,7 @@ function start(indeling, lijst, stand, bewaard, fout) {
   }
 
   veld.addEventListener('input', e => {
+    getypt = true;
     // Toon meteen de nette code, behalve als ze midden in de code iets verbetert.
     if (!e.isComposing && veld.selectionStart === veld.value.length) { const code = netjes(veld.value); if (code !== veld.value) veld.value = code; }
     const uitslag = toon();

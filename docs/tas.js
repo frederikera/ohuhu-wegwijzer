@@ -5,13 +5,14 @@
 //   vorige      eerdere indelingen, voor Ongedaan maken
 //   ligging     waar elke marker lag toen de verhuislijst gemaakt werd (null = in de hand)
 //   stappen     de verhuislijst, met wat al afgevinkt is
+//   ontbreekt   markers zonder vinkje: ze hebben een plaats, maar zitten nog niet in de tas
 import { KOL, N, VAST, gesplitst } from './cirkel.js';
 
 export const MAXCODE = 7, MAXVORIGE = 100;
 export const plek = i => ({ rij: Math.floor(i / KOL) + 1, kolom: i % KOL + 1 });
 const plaatsen = raster => Object.fromEntries(raster.map((c, i) => [c, i]).filter(([c]) => c));
 
-export const beginStand = indeling => { const raster = indeling.raster.flat(); return { versie: 1, raster, kleuren: {}, vorige: [], ligging: plaatsen(raster), stappen: [] }; };
+export const beginStand = indeling => { const raster = indeling.raster.flat(); return { versie: 1, raster, kleuren: {}, vorige: [], ligging: plaatsen(raster), stappen: [], ontbreekt: [] }; };
 
 // Alle bekende kleuren samen: de lijst van de app, aangevuld met wat ze zelf toevoegde.
 export const alleKleuren = (lijst, stand) => ({ ...Object.fromEntries(lijst.map(k => [k.code, { hex: k.hex, familie: k.familie }])), ...stand.kleuren });
@@ -47,8 +48,9 @@ export function maakStappen(nu, raster) {
 }
 
 function wissel(stand, raster, kleuren, vorige) {
-  const ligging = nuInTas(stand);
-  return { versie: 1, raster, kleuren, vorige, ligging, stappen: maakStappen(ligging, raster) };
+  // Wat ontbreekt, komt niet in de verhuislijst: dat krijgt later gewoon zijn vinkje.
+  const ligging = nuInTas(stand), ontbreekt = stand.ontbreekt.filter(c => raster.includes(c));
+  return { versie: 1, raster, kleuren, vorige, ligging, stappen: maakStappen(ligging, raster.map(c => ontbreekt.includes(c) ? null : c)), ontbreekt };
 }
 const onthoud = (stand, tekst, tijd) => [...stand.vorige, { raster: stand.raster, kleuren: stand.kleuren, tekst, tijd }].slice(-MAXVORIGE);
 export const voegToe = (stand, code, kleur, raster, tijd) => wissel(stand, raster, { ...stand.kleuren, [code]: { hex: kleur.hex, familie: kleur.familie } }, onthoud(stand, `${code} toegevoegd`, tijd));
@@ -74,7 +76,17 @@ export const maakOngedaan = stand => { const v = stand.vorige.at(-1); return wis
 export const vinkAf = (stand, aantal) => ({ ...stand, stappen: stand.stappen.map((s, i) => ({ ...s, klaar: i < aantal })) });
 export const nogTeDoen = stand => stand.stappen.filter(s => !s.klaar).length;
 
-export const maakBackup = (stand, tijd) => JSON.stringify({ app: 'wegwijzer', soort: 'back-up', versie: 1, gemaakt: tijd, stand }, null, 1);
+// ---- Vinkjes ----
+// Zegt welke markers nog ontbreken; al de rest zit op zijn plaats. Kan enkel als er niets meer te verhuizen valt.
+export function zetOntbreekt(stand, codes) {
+  if (nogTeDoen(stand)) throw new Error('Werk eerst je verhuislijst af.');
+  const weg = new Set(codes), ontbreekt = stand.raster.filter(c => c && weg.has(c));
+  return { ...stand, ligging: Object.fromEntries(Object.entries(plaatsen(stand.raster)).filter(([c]) => !weg.has(c))), stappen: [], ontbreekt };
+}
+export const vinkje = (stand, code, aan) => zetOntbreekt(stand, aan ? stand.ontbreekt.filter(c => c !== code) : [...stand.ontbreekt, code]);
+
+// Versie 2 bevat ook vinkjes. Zonder ontbrekende markers blijft het versie 1.
+export const maakBackup = (stand, tijd) => JSON.stringify({ app: 'wegwijzer', soort: 'back-up', versie: stand.ontbreekt.length ? 2 : 1, gemaakt: tijd, stand }, null, 1);
 
 // Kijkt een stand helemaal na en geeft een schone kopie terug. Klopt er iets niet, dan volgt een fout en verandert er niets.
 export function keurStand(s, lijst, families) {
@@ -100,15 +112,17 @@ export function keurStand(s, lijst, families) {
     return { code: t.code, soort: t.soort, van: t.van, naar: t.naar, klaar: t.klaar };
   });
   eis(stappen.every((t, i) => !t.klaar || i === 0 || stappen[i - 1].klaar), 'volgorde van de verhuislijst');
-  const schoon = { versie: 1, raster, kleuren, vorige, ligging, stappen };
+  // Gegevens van voor de vinkjes hebben dit deel niet: toen zat alles in de tas.
+  const ontbreekt = s.ontbreekt ?? []; eis(Array.isArray(ontbreekt) && new Set(ontbreekt).size === ontbreekt.length && ontbreekt.every(c => typeof c === 'string' && raster.includes(c)), 'vinkjes');
+  const schoon = { versie: 1, raster, kleuren, vorige, ligging, stappen, ontbreekt: [...ontbreekt] };
   // Is alles afgevinkt, dan moet de tas er precies uitzien zoals het raster.
   const eind = nuInTas(vinkAf(schoon, N * 3)), doel = plaatsen(raster);
-  eis(Object.keys(doel).every(c => eind[c] === doel[c]) && Object.keys(eind).every(c => c in doel || eind[c] === null), 'verhuislijst past niet bij de tas');
+  eis(Object.keys(doel).every(c => ontbreekt.includes(c) ? !(c in eind) : eind[c] === doel[c]) && Object.keys(eind).every(c => c in doel || eind[c] === null), 'verhuislijst past niet bij de tas');
   return schoon;
 }
 export function leesBackup(tekst, lijst, families) {
   let b; try { b = JSON.parse(tekst); } catch { throw new Error('Dit is geen back-up van Wegwijzer.'); }
   if (b?.app !== 'wegwijzer' || b.soort !== 'back-up') throw new Error('Dit is geen back-up van Wegwijzer.');
-  if (b.versie !== 1) throw new Error('Deze back-up komt uit een nieuwere versie van de app. Vernieuw de app eerst.');
+  if (b.versie !== 1 && b.versie !== 2) throw new Error('Deze back-up komt uit een nieuwere versie van de app. Vernieuw de app eerst.');
   try { return { stand: keurStand(b.stand, lijst, families), gemaakt: String(b.gemaakt) }; } catch (f) { throw new Error('Deze back-up is beschadigd en wordt niet gebruikt. ' + f.message); }
 }

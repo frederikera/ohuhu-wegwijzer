@@ -14,7 +14,7 @@ function speel(stand, wat) {
     if (s.van !== null) { assert.equal(vol.get(s.van), s.code, `${wat}: ${s.code} ligt niet waar de lijst zegt`); vol.delete(s.van); }
     if (s.soort === 'zet') { assert(!vol.has(s.naar), `${wat}: vakje voor ${s.code} is niet vrij`); vol.set(s.naar, s.code); }
   }
-  assert.deepEqual(Array.from({ length: N }, (_, i) => vol.get(i) ?? null), stand.raster, `${wat}: eindresultaat klopt niet`);
+  assert.deepEqual(Array.from({ length: N }, (_, i) => vol.get(i) ?? null), stand.raster.map(c => stand.ontbreekt.includes(c) ? null : c), `${wat}: eindresultaat klopt niet`);
 }
 const erbij = (s, k) => { const K = T.alleKleuren(lijst, s); K[k.code] = k; const r = voegRustigToe(s.raster, k.code, K); return r && T.voegToe(s, k.code, k, r, tijd); };
 assert.deepEqual(keur(begin), begin);
@@ -42,6 +42,23 @@ console.log(`${w} markers apart verwijderd en teruggezet (familie in twee stukke
 { const k = lijst.find(k => k.code === 'B03'), t = T.voegToe(begin, 'B03', k, berekenVolledig([...begin.raster.filter(Boolean), 'B03'], T.alleKleuren(lijst, begin), ind.families, { stappen: 2e5 }), tijd); let m = 0;
   for (let d = 0; d <= t.stappen.length; d += 3) { const h = T.vinkAf(t, d); for (const c of ['B03', t.stappen[Math.max(0, d - 1)].code, t.stappen.at(-1).code, 'B27', ...t.stappen.filter(x => x.soort === 'opzij').slice(0, 3).map(x => x.code)]) { const s = T.verwijder(h, c, tijd); speel(s, `${c} weg na ${d}`); keur(s); assert(!(c in T.nuInTas(s))); const o = T.maakOngedaan(s); speel(o, `${c} terug na ${d}`); keur(o); assert.deepEqual(o.raster, t.raster); m++; } }
   console.log(`${m} keer verwijderd midden in een lange verhuislijst`); }
+// Vinkjes: apart, alles uit, alles aan, en gemengd met alle andere wijzigingen in willekeurige volgorde.
+{ const alles = begin.raster.filter(Boolean), leeg = T.zetOntbreekt(begin, alles); speel(leeg, 'lege tas'); keur(leeg); assert.deepEqual(T.nuInTas(leeg), {}); assert.equal(leeg.ontbreekt.length, 248); assert.deepEqual(T.zetOntbreekt(leeg, []), begin);
+  let v = leeg; for (const c of [...alles].reverse()) { v = T.vinkje(v, c, true); assert.equal(T.nuInTas(v)[c], begin.raster.indexOf(c)); } assert.deepEqual(v, begin); assert.deepEqual(T.vinkje(T.vinkje(begin, 'B27', false), 'B27', true), begin);
+  const { ontbreekt, ...oud } = begin; assert.deepEqual(keur(oud), begin, 'gegevens van voor de vinkjes'); assert.equal(JSON.parse(T.maakBackup(begin, tijd)).versie, 1); assert.equal(JSON.parse(T.maakBackup(leeg, tijd)).versie, 2);
+  let g = 11; const kans = () => (g = g * 48271 % 2147483647) / 2147483647, kies = a => a[Math.floor(kans() * a.length)], tel = {}; let s = begin;
+  for (let i = 0; i < 1500; i++) {
+    const in_ = s.raster.filter(Boolean), open = T.nogTeDoen(s), r = kans(); let wat, t;
+    if (r < .2) { const k = kies(rest.filter(k => !s.raster.includes(k.code))); wat = 'toevoegen'; t = k && s.raster.includes(null) ? erbij(s, k) : null; }
+    else if (r < .35) { wat = 'verwijderen'; t = T.verwijder(s, kies(in_.slice(2)), tijd); }
+    else if (r < .45) { wat = 'ongedaan'; t = s.vorige.length ? T.maakOngedaan(s) : null; }
+    else if (r < .65) { wat = 'verhuizen'; t = T.vinkAf(s, kans() < .6 ? s.stappen.length : Math.floor(kans() * (s.stappen.length + 1))); }
+    else if (open) { assert.throws(() => T.vinkje(s, in_[5], false), /verhuislijst/); continue; }
+    else if (r < .67) { wat = 'leeg'; t = T.zetOntbreekt(s, in_); } else if (r < .68) { wat = 'alles'; t = T.zetOntbreekt(s, []); }
+    else { const c = kies(in_); wat = 'vinkje'; t = T.vinkje(s, c, s.ontbreekt.includes(c)); }
+    if (!t) continue; tel[wat] = (tel[wat] ?? 0) + 1; speel(t, `${wat} (${i})`); if (i % 5 === 0) assert.deepEqual(T.leesBackup(T.maakBackup(t, tijd), lijst, ind.families).stand, t); s = t;
+  }
+  console.log('willekeurig door elkaar:', JSON.stringify(tel)); }
 // Tot de tas vol is, telkens met een half afgewerkte verhuislijst, en alles weer terug.
 let s = begin, volledig = 0, g = 7; const kans = () => (g = g * 48271 % 2147483647) / 2147483647;
 for (const k of rest.map(k => [kans(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 46)) {
@@ -57,5 +74,5 @@ const v = T.voegToe(begin, 'B03', { hex: '#c8dce3', familie: 'Blauw' }, berekenV
 speel(v, 'volledig'); keur(v); console.log(`volledig: ${v.stappen.filter(x => x.soort === 'zet').length} verhuizingen, ${v.stappen.filter(x => x.soort === 'opzij').length} keer eerst opzij`);
 // Foute of beschadigde back-ups worden geweigerd.
 const stuk = f => { const b = JSON.parse(T.maakBackup(v, tijd)); f(b); return JSON.stringify(b); };
-for (const [naam, t] of Object.entries({ leeg: '', tekst: 'hallo', andere: '{"a":1}', nul: 'null', nieuwer: stuk(b => b.versie = 2), kort: stuk(b => b.stand.raster.pop()), dubbel: stuk(b => b.stand.raster[5] = b.stand.raster[6]), vast: stuk(b => [b.stand.raster[0], b.stand.raster[1]] = [b.stand.raster[1], b.stand.raster[0]]), kleur: stuk(b => b.stand.kleuren.B03.hex = 'url(x)'), familie: stuk(b => b.stand.kleuren.B03.familie = '<b>'), code: stuk(b => b.stand.raster[200] = '<img>'), stap: stuk(b => b.stand.stappen.pop()), volgorde: stuk(b => b.stand.stappen[3].klaar = true), ligging: stuk(b => delete b.stand.ligging), vorige: stuk(b => b.stand.vorige[0].raster = []) })) assert.throws(() => T.leesBackup(t, lijst, ind.families), undefined, 'aanvaard: ' + naam);
+for (const [naam, t] of Object.entries({ leeg: '', tekst: 'hallo', andere: '{"a":1}', nul: 'null', nieuwer: stuk(b => b.versie = 3), vinkjes: stuk(b => b.stand.ontbreekt = ['R15']), vinkjesTekst: stuk(b => b.stand.ontbreekt = 'R15'), vinkjesOnbekend: stuk(b => b.stand.ontbreekt = ['B21']), kort: stuk(b => b.stand.raster.pop()), dubbel: stuk(b => b.stand.raster[5] = b.stand.raster[6]), vast: stuk(b => [b.stand.raster[0], b.stand.raster[1]] = [b.stand.raster[1], b.stand.raster[0]]), kleur: stuk(b => b.stand.kleuren.B03.hex = 'url(x)'), familie: stuk(b => b.stand.kleuren.B03.familie = '<b>'), code: stuk(b => b.stand.raster[200] = '<img>'), stap: stuk(b => b.stand.stappen.pop()), volgorde: stuk(b => b.stand.stappen[3].klaar = true), ligging: stuk(b => delete b.stand.ligging), vorige: stuk(b => b.stand.vorige[0].raster = []) })) assert.throws(() => T.leesBackup(t, lijst, ind.families), undefined, 'aanvaard: ' + naam);
 console.log('ALLES IN ORDE');
