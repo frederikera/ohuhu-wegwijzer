@@ -6,7 +6,10 @@
 <meta name="apple-mobile-web-app-title" content="Wegwijzer">
 <meta name="robots" content="noindex">
 <title>Wegwijzer</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="iconen/icoon-192.png">
+<link rel="apple-touch-icon" href="iconen/icoon-180.png">
 <link rel="stylesheet" href="stijl.css">
 </head>
 <body>
@@ -24,7 +27,11 @@
 <main>
   <div id="rol"><div id="tas" role="group" aria-label="De tas, 14 rijen en 21 kolommen"></div></div>
 </main>
-<footer>Je kijkt recht in de tas: rij 1 is bovenaan, kolom 1 is links. Kleuren op het scherm kunnen afwijken van de dop. Dit is geen officieel product van Ohuhu.</footer>
+<footer>Je kijkt recht in de tas: rij 1 is bovenaan, kolom 1 is links. Kleuren op het scherm kunnen afwijken van de dop. Dit is geen officieel product van Ohuhu.
+  <div class="onder"><span id="stand" role="status"></span><button id="hoe" type="button" hidden>Zet op beginscherm</button></div>
+</footer>
+<div id="melding" role="status" hidden></div>
 <script type="module" src="app.js"></script>
+<script type="module" src="toestel.js"></script>
 </body>
 </html>

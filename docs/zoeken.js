@@ -1,7 +1,10 @@
 // Zoeken in de tas. Geen scherm, enkel het opzoekwerk, zodat het apart gecontroleerd kan worden.
 
+// Een Belgisch toetsenbord geeft zonder Shift deze tekens op de cijfertoetsen 1 tot 0.
+const azerty = { '&': 1, 'É': 2, '"': 3, '”': 3, '“': 3, "'": 4, '’': 4, '‘': 4, '(': 5, '§': 6, 'È': 7, '!': 8, 'Ç': 9, 'À': 0 };
+
 // Maakt van wat er getypt wordt een nette code: hoofdletters, geen spaties, en de letter O wordt het cijfer 0.
-export const netjes = tekst => tekst.toUpperCase().replace(/O/g, '0').replace(/[^A-Z0-9]/g, '');
+export const netjes = tekst => tekst.normalize('NFC').toUpperCase().replace(/[&É"”“'’‘(§È!ÇÀ]/g, t => azerty[t]).replace(/O/g, '0').replace(/[^A-Z0-9]/g, '');
 
 // R15 en R015 hebben dezelfde kern: enkel de nul na de letters verschilt.
 const kern = code => code.replace(/^([A-Z]+)0+(?=\d)/, '$1');

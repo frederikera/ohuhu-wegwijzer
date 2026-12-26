@@ -15,5 +15,6 @@ eis(z.zoek('R210').plek.rij === 1 && z.zoek('R210').plek.kolom === 1 && z.zoek('
 for (const [a, b] of [['R15', 'R015'], ['R16', 'R016'], ['BV15', 'BV015']]) eis(z.zoek(a).lijktOp[0] === b && z.zoek(b).lijktOp[0] === a, `${a} en ${b} waarschuwen niet voor elkaar`);
 eis(z.zoek('V13').soort === 'nietInTas' && z.zoek('V13').lijktOp[0] === 'V013', 'V13 geeft niet de juiste melding');
 eis(z.zoek('ZZ9').soort === 'onbekend' && z.zoek('').soort === 'leeg' && netjes(' bv-310 ') === 'BV310', 'melding bij foute invoer klopt niet');
+eis(netjes('bv"&à') === 'BV310' && netjes('r(&"') === 'R513' && netjes('&éà') === '120' && netjes('yg§&&') === 'YG611' && netjes('v\'&§') === 'V416' && netjes('gè!ç') === 'G789', 'Belgisch toetsenbord zonder Shift klopt niet');
 console.log(`${juist.size} van ${z.codes.length} codes geven de juiste rij en kolom`);
 console.log(fouten ? 'NIET IN ORDE' : 'ALLES IN ORDE'); process.exitCode = fouten ? 1 : 0;

@@ -1,4 +1,4 @@
-import { maakZoeker } from './zoeken.js';
+import { maakZoeker, netjes } from './zoeken.js';
 
 const $ = id => document.getElementById(id), veld = $('code'), tas = $('tas'), antwoord = $('antwoord'), wis = $('wis');
 const haal = async pad => { const a = await fetch(pad); if (!a.ok) throw new Error(pad); return a.json(); };
@@ -79,7 +79,9 @@ function start(indeling, zoeker) {
     return uitslag;
   }
 
-  veld.addEventListener('input', () => {
+  veld.addEventListener('input', e => {
+    // Toon meteen de nette code, behalve als ze midden in de code iets verbetert.
+    if (!e.isComposing && veld.selectionStart === veld.value.length) { const code = netjes(veld.value); if (code !== veld.value) veld.value = code; }
     const uitslag = toon();
     // Op een aanraakscherm gaat het toetsenbord weg zodra de code volledig is. Zo blijft de hele tas zichtbaar.
     if (uitslag.soort === 'gevonden' && !uitslag.begint.length && matchMedia('(pointer: coarse)').matches) veld.blur();
@@ -96,7 +98,7 @@ function start(indeling, zoeker) {
   // Met een los toetsenbord mag je gewoon beginnen typen, ook als het codeveld niet gekozen is.
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { veld.value = ''; toon(); }
-    else if (e.target !== veld && /^[a-z0-9]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) veld.focus();
+    else if (e.target !== veld && e.key.length === 1 && netjes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) veld.focus();
   });
   toon();
   if (matchMedia('(pointer: fine)').matches) veld.focus();

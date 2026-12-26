@@ -4,15 +4,18 @@
   --papier: #fff; --inkt: #1d1f24; --zacht: #5b606b; --lijn: #c9cdd5; --knop: #eef0f4;
   --tas: #212329; --vak: #15161a; --vakrand: #34373f; --spoor: #4d5260; --nummer: #b4b8c2;
   --accent: #0b57d0; --op-accent: #fff; --let-op: #fff3d1;
+  --boven: 0px;
 }
+/* Op het beginscherm vervaagt de iPad wat vlak onder de statusbalk staat. */
+@media (display-mode: standalone) { :root { --boven: 16px; } }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   /* Een vakje is zo groot als de breedte en de hoogte toelaten. */
-  --cel: clamp(32px, min((100vw - 74px) / 21, (100dvh - 172px) / 14), 64px);
+  --cel: clamp(32px, min((100vw - 74px) / 21, (100dvh - 172px - var(--boven)) / 14), 64px);
   /* Is er hoogte over, zoals op een rechtopstaande iPad, dan worden de rijen hoger en is tikken makkelijker. */
-  --hoog: clamp(var(--cel), (100dvh - 200px) / 14, var(--cel) * 1.35);
+  --hoog: clamp(var(--cel), (100dvh - 200px - var(--boven)) / 14, var(--cel) * 1.35);
   margin: 0; background: var(--papier); color: var(--inkt);
   font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 }
@@ -21,7 +24,7 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 
 header, main { width: calc(var(--cel) * 21 + 42px); max-width: calc(100vw - 32px); margin: 0 auto; }
-header { display: flex; gap: 24px; align-items: flex-end; height: 104px; padding-bottom: 12px; }
+header { display: flex; gap: 24px; align-items: flex-end; height: calc(104px + var(--boven)); padding-bottom: 12px; }
 #zoekform { flex: none; width: 216px; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
 .veld { position: relative; }
@@ -68,6 +71,17 @@ label { display: block; font-weight: 600; margin-bottom: 4px; }
 .vak:focus-visible { z-index: 3; }
 
 footer { max-width: 100ch; margin: 0 auto; padding: 12px 16px 20px; text-align: center; font-size: 13px; color: var(--zacht); }
+.onder { display: flex; justify-content: center; align-items: center; gap: 16px; min-height: 20px; margin-top: 4px; }
+#hoe { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--accent); font-weight: 600; }
+#melding {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 10; width: max-content; max-width: min(680px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 18px; border-radius: 14px; background: var(--papier);
+  border: 1px solid var(--lijn); box-shadow: 0 6px 28px rgb(0 0 0 / .28);
+}
+#melding p { margin: 0 6px 0 0; }
+#melding button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--knop); font-weight: 600; }
+#melding .hoofd { background: var(--accent); color: var(--op-accent); }
+
 @media (max-width: 700px) {
   header { flex-wrap: wrap; height: auto; padding-top: 12px; gap: 12px; }
   #zoekform, #antwoord { width: 100%; flex: 0 0 100%; }
