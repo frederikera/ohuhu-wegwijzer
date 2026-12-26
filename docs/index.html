@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="Wegwijzer">
+<meta name="robots" content="noindex">
+<title>Wegwijzer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<header>
+  <h1 class="verborgen">Wegwijzer</h1>
+  <form id="zoekform" role="search">
+    <label for="code">Code op de dop</label>
+    <div class="veld">
+      <input id="code" type="text" placeholder="bv. BV310" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+      <button id="wis" type="button" aria-label="Code wissen" hidden>×</button>
+    </div>
+  </form>
+  <div id="antwoord" aria-live="polite"></div>
+</header>
+<main>
+  <div id="rol"><div id="tas" role="group" aria-label="De tas, 14 rijen en 21 kolommen"></div></div>
+</main>
+<footer>Je kijkt recht in de tas: rij 1 is bovenaan, kolom 1 is links. Kleuren op het scherm kunnen afwijken van de dop. Dit is geen officieel product van Ohuhu.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
