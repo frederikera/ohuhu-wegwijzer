@@ -213,7 +213,7 @@ export function maakBeheer({ lijst, families, tas, kleur, kies, gezocht }) {
     try { if (f.size > 5e6) throw new Error('Dit is geen back-up van Wegwijzer.'); const b = leesBackup(await f.text(), lijst, families); vraagTerug(b.stand, b.keuze, `De back-up van ${datum(b.gemaakt)}`); } catch (x) { mis(x); } finally { kiesBestand.value = ''; }
   };
   function vraagTerug(nieuw, keuze, wat) {
-    const telKeuze = k => `${aantal(k.boeken.length, 'kleurboek', 'kleurboeken')} en ${aantal(k.geschiedenis.length, 'bewaarde keuze', 'bewaarde keuzes')}`;
+    const telKeuze = k => `${aantal(k.boeken.length, 'kleurboek', 'kleurboeken')} en ${aantal(k.geschiedenis.length, 'bewaarde keuze', 'bewaarde keuzes')}${k.op.length ? `, met ${aantal(k.op.length, 'marker', 'markers')} op` : ''}`;
     const tel = s => s.raster.filter(Boolean).length, a = nuInTas(tas.stand), b = nuInTas(nieuw), elders = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(c => a[c] !== b[c]);
     toon('Terugzetten?', [p(`${wat} bevat ${tel(nieuw)} markers. Dit vervangt wat nu in de app staat (${tas.fout ? 'onleesbaar' : aantal(tel(tas.stand), 'marker', 'markers')}).`),
       !tas.fout && elders.length ? p(`Let op: ${aantal(elders.length, 'marker zit', 'markers zitten')} daarin op een andere plaats dan nu, of niet in de tas: ${elders.slice(0, 12).join(', ')}${elders.length > 12 ? ' en andere' : ''}. Kijk na of dat klopt met je tas.`, 'waarschuwing') : null,

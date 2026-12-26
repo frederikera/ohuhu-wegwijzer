@@ -1,12 +1,13 @@
-// De regels van de kleurkeuze: sferen, willekeurig kiezen, kleurboeken, geschiedenis en favorieten. Geen scherm en geen opslag.
+// De regels van de kleurkeuze: markers die op zijn, sferen, willekeurig kiezen, kleurboeken, geschiedenis en favorieten. Geen scherm en geen opslag.
 //   boeken         { id, titel, paginas, klaar: [nummers] }
+//   op             [codes] van markers die leeg zijn: die stelt de app niet voor
 //   geschiedenis   { id, tijd, boek: { id, titel } of null, pagina, sfeer, manier, stiften: [codes], favoriet }, nieuwste eerst
-//                  Is de manier geen verrassing of foto, dan staan de stiften per drie: licht, midden, donker.
+//                  Bij reeks, buur, tegen en drie staan de stiften per drie: licht, midden, donker.
 import { oklab } from './cirkel.js';
 
 export const MAXSTIFTEN = 20, MAXPAGINAS = 500, MAXTITEL = 80, MAXBOEKEN = 200, MAXGESCHIEDENIS = 100, MAXFAVORIETEN = 300;
-export const legeKeuze = () => ({ versie: 1, boeken: [], geschiedenis: [] });
-export const isLeeg = k => !k.boeken.length && !k.geschiedenis.length;
+export const legeKeuze = () => ({ versie: 1, boeken: [], geschiedenis: [], op: [] });
+export const isLeeg = k => !k.boeken.length && !k.geschiedenis.length && !k.op?.length;
 
 // Een sfeer kijkt naar de kleur zelf. L = helderheid (0 tot 1), C = hoe fel, h = plaats in de regenboog in graden.
 export const SFEREN = {
@@ -33,8 +34,8 @@ export function kiesStiften(codes, kleuren, aantal, toeval = Math.random, al = [
 // ---- Hoe combineren ----
 // Een code van Ohuhu bestaat uit letters (kleurfamilie), één cijfer (hoe fel) en een of twee cijfers (hoe donker).
 // Kleuren met dezelfde letters en hetzelfde eerste cijfer vormen een reeks: die mengen volgens Ohuhu goed.
-export const MANIEREN = { verrassing: 'Verrassing', reeks: 'Licht, midden, donker', buur: 'Buurkleuren', tegen: 'Tegengestelde kleuren', drie: 'Drie hoeken van de kleurencirkel', foto: 'Uit een foto' };
-export const isLos = manier => manier === 'verrassing' || manier === 'foto'; // losse stiften, niet per drie in een reeks
+export const MANIEREN = { verrassing: 'Verrassing', reeks: 'Licht, midden, donker', buur: 'Buurkleuren', tegen: 'Tegengestelde kleuren', drie: 'Drie hoeken van de kleurencirkel', foto: 'Uit een foto', rad: 'Met het keuzerad' };
+export const isLos = manier => ['verrassing', 'foto', 'rad'].includes(manier); // losse stiften, niet per drie in een reeks
 export const reeksNaam = code => /^([A-Z]+\d)\d{1,2}$/.exec(code)?.[1] ?? null;
 const hoek = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 
@@ -104,6 +105,9 @@ export function wijzigBoek(k, id, titel, paginas) {
 export const verwijderBoek = (k, id) => ({ ...k, boeken: k.boeken.filter(b => b.id !== id) });
 export const zetPagina = (k, id, nr, klaar) => ({ ...k, boeken: k.boeken.map(b => b.id === id && nr >= 1 && nr <= b.paginas ? { ...b, klaar: klaar ? [...new Set([...b.klaar, nr])].sort((x, y) => x - y) : b.klaar.filter(n => n !== nr) } : b) });
 
+// ---- Markers die op zijn ----
+export const zetOp = (k, code, leeg) => ({ ...k, op: leeg ? [...new Set([...k.op, code])] : k.op.filter(c => c !== code) });
+
 // ---- Geschiedenis en favorieten ----
 // Bewaart de laatste keuzes. Een favoriet verdwijnt nooit vanzelf.
 export function onthoudKeuze(k, item) { let n = 0; return { ...k, geschiedenis: [item, ...k.geschiedenis].filter(g => g.favoriet || ++n <= MAXGESCHIEDENIS) }; }
@@ -125,5 +129,6 @@ export function keurKeuze(k) {
     uniek(g.stiften, 'stiften'); if (!isLos(g.manier ?? 'verrassing')) eis(g.stiften.length > 0 && g.stiften.length % 3 === 0, 'reeksen'); return { id: g.id, tijd: g.tijd, boek: g.boek && { id: g.boek.id, titel: g.boek.titel }, pagina: g.pagina, sfeer: g.sfeer, manier: g.manier ?? 'verrassing', stiften: [...g.stiften], favoriet: g.favoriet };
   });
   uniek(boeken.map(b => b.id), 'kleurboek'); uniek(geschiedenis.map(g => g.id), 'geschiedenis');
-  return { versie: 1, boeken, geschiedenis };
+  const op = k.op ?? []; eis(Array.isArray(op) && op.length <= 500 && op.every(c => typeof c === 'string' && /^[A-Z0-9]{1,7}$/.test(c)), 'markers die op zijn'); uniek(op, 'markers die op zijn');
+  return { versie: 1, boeken, geschiedenis, op: [...op] };
 }

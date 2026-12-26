@@ -69,4 +69,6 @@ export function kiesUitFoto(punten, aantal, codes, kleuren) {
   }
   return uit.sort((a, b) => a.rang - b.rang).slice(0, aantal).sort((a, b) => b.deel - a.deel).map(({ hex, deel, code, afstand }) => ({ hex, deel, code, afstand }));
 }
+// De markers die het dichtst bij een kleur liggen, beste eerst: { code, afstand }.
+export function bestePassend(hex, codes, kleuren, aantal = 1) { const k = punt(hex); return codes.filter(c => !c.startsWith('FY')).map(code => ({ code, afstand: past(k, punt(kleuren[code].hex)) })).sort((a, b) => a.afstand - b.afstand).slice(0, aantal); }
 export const oordeel = afstand => afstand < .03 ? 'past goed' : afstand < .08 ? 'komt in de buurt' : 'geen marker past echt, dit is de beste';

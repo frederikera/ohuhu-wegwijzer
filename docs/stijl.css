@@ -97,6 +97,21 @@ body.vult { --balk: 64px; }
 .inhoud h4 { margin: 14px 0 0; font-size: 15px; color: var(--zacht); }
 .foto { display: block; max-width: 100%; max-height: min(260px, 32dvh); margin: 4px auto 0; border-radius: 10px; }
 .fotokleur { flex: none; width: 52px; height: 52px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .2); }
+.rijknoppen { display: flex; gap: 8px; margin-left: auto; }
+.rijknoppen .knop { padding: 0 14px; }
+.dopje.leeg { box-shadow: none; border: 2px dashed var(--lijn); background: none; color: var(--zacht); }
+#venster:has(.radscherm) { width: min(1080px, calc(100vw - 32px)); }
+.radscherm { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); gap: 24px; align-items: start; }
+.radkant { position: sticky; top: 0; }
+.radscherm .teller { margin: 0; gap: 4px; } .radscherm .teller output { width: 84px; } .radscherm .teller .knop { width: 48px; }
+.radscherm .nu { background: var(--let-op); border-radius: 10px; }
+.rad { display: block; width: 100%; max-height: calc(100dvh - 262px); min-height: 220px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; outline-offset: 2px; }
+.rad.klaar { pointer-events: none; }
+.rad text { pointer-events: none; }
+.rad .naaf { fill: var(--papier); } .rad .wijzer { fill: var(--inkt); } .rad .naad { stroke: var(--papier); stroke-width: 2.5; } .rad .rand { stroke: rgb(0 0 0 / .2); } .rad text.zacht { fill: var(--zacht); }
+.rad .omrand text { fill: #111; stroke: #fff; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.radknoppen { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; min-height: 48px; margin-top: 10px; }
+@media (max-width: 900px) { .radscherm { grid-template-columns: minmax(0, 1fr); gap: 8px; } .radkant { position: static; } .rad { max-height: 48dvh; } }
 .aanvink { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 4px 0; font-weight: 400; cursor: pointer; }
 .aanvink input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--accent); }
 .inhoud .teller { display: flex; align-items: center; gap: 12px; margin-top: 8px; }

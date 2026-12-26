@@ -46,7 +46,7 @@ function start(indeling, lijst, stand, bewaard, fout) {
   function keurReserve(r) { try { return keurStand(r, lijst, indeling.families); } catch { return null; } }
   const kies = code => { getypt = false; veld.value = code; toon(); };
   const beheer = maakBeheer({ lijst, families: indeling.families, tas, kleur, kies, gezocht: () => netjes(veld.value) });
-  const kleurkeuze = maakKleurkeuze({ lijst, tas, kleur, toonInTas: (titel, codes) => { groep = { titel, codes }; kies(''); } });
+  const kleurkeuze = maakKleurkeuze({ lijst, families: indeling.families, tas, kleur, toonInTas: (titel, codes) => { groep = { titel, codes }; kies(''); } });
 
   // Zet de tas op het scherm volgens de huidige stand.
   function bouw() {
