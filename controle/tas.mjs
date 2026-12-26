@@ -1,4 +1,4 @@
-// Controle van toevoegen, verhuislijst, ongedaan maken en back-up. Uitvoeren met: node controle/tas.mjs
+// Controle van toevoegen, verwijderen, verhuislijst, ongedaan maken en back-up. Uitvoeren met: node controle/tas.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { voegRustigToe, berekenVolledig, verhuizingen, gesplitst, N } from '../docs/cirkel.js';
@@ -27,6 +27,21 @@ for (const k of rest) {
   n++;
 }
 console.log(`${n} kleuren apart toegevoegd en teruggedraaid`);
+// Elke marker apart verwijderen: enkel dat vakje verandert, en opnieuw toevoegen of ongedaan maken brengt hem naar hetzelfde vakje.
+const K0 = T.alleKleuren(lijst, begin); let w = 0; const breekt = [];
+for (const c of begin.raster.filter(Boolean)) {
+  if (c === 'R210' || c === '120') { assert.throws(() => T.verwijder(begin, c, tijd)); continue; }
+  const i = begin.raster.indexOf(c), s = T.verwijder(begin, c, tijd); speel(s, c + ' weg'); assert.deepEqual(keur(s), s);
+  assert.deepEqual(s.raster, begin.raster.with(i, null)); assert.equal(T.nogTeDoen(s), 0); assert(!(c in T.nuInTas(s)));
+  const o = T.maakOngedaan(s); speel(o, c + ' terug'); assert.deepEqual(o.raster, begin.raster); assert.equal(o.stappen.length, 1); keur(o);
+  assert.deepEqual(T.opOudePlaats(s, c, K0), begin.raster); if (gesplitst(s.raster, K0).length) breekt.push(c); w++;
+}
+assert.throws(() => T.verwijder(begin, 'B03', tijd)); assert.equal(T.opOudePlaats(begin, 'B03', K0), null);
+console.log(`${w} markers apart verwijderd en teruggezet (familie in twee stukken bij ${breekt.join(', ')})`);
+// Verwijderen midden in een verhuislijst, vanaf elk punt, ook van een marker die nog onderweg is.
+{ const k = lijst.find(k => k.code === 'B03'), t = T.voegToe(begin, 'B03', k, berekenVolledig([...begin.raster.filter(Boolean), 'B03'], T.alleKleuren(lijst, begin), ind.families, { stappen: 2e5 }), tijd); let m = 0;
+  for (let d = 0; d <= t.stappen.length; d += 3) { const h = T.vinkAf(t, d); for (const c of ['B03', t.stappen[Math.max(0, d - 1)].code, t.stappen.at(-1).code, 'B27', ...t.stappen.filter(x => x.soort === 'opzij').slice(0, 3).map(x => x.code)]) { const s = T.verwijder(h, c, tijd); speel(s, `${c} weg na ${d}`); keur(s); assert(!(c in T.nuInTas(s))); const o = T.maakOngedaan(s); speel(o, `${c} terug na ${d}`); keur(o); assert.deepEqual(o.raster, t.raster); m++; } }
+  console.log(`${m} keer verwijderd midden in een lange verhuislijst`); }
 // Tot de tas vol is, telkens met een half afgewerkte verhuislijst, en alles weer terug.
 let s = begin, volledig = 0, g = 7; const kans = () => (g = g * 48271 % 2147483647) / 2147483647;
 for (const k of rest.map(k => [kans(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 46)) {

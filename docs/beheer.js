@@ -1,7 +1,7 @@
-// De vensters om de tas te wijzigen: kleur toevoegen, verhuislijst, ongedaan maken en back-up.
-import { N, KOL, voegRustigToe, stelFamilieVoor, gesplitst } from './cirkel.js';
+// De vensters om de tas te wijzigen: kleur toevoegen, kleur verwijderen, verhuislijst, ongedaan maken en back-up.
+import { N, VAST, voegRustigToe, stelFamilieVoor, gesplitst } from './cirkel.js';
 import { netjes } from './zoeken.js';
-import { MAXCODE, plek, alleKleuren, voegToe, maakOngedaan, vinkAf, nogTeDoen, nuInTas, maakBackup, leesBackup } from './tas.js';
+import { MAXCODE, plek, alleKleuren, voegToe, verwijder, opOudePlaats, maakOngedaan, vinkAf, nogTeDoen, nuInTas, maakBackup, leesBackup } from './tas.js';
 import { onthoudBackup } from './opslag.js';
 import { magBewaren, opAppleTablet, uitleg } from './toestel.js';
 import { el, verf } from './scherm.js';
@@ -10,7 +10,7 @@ const waar = i => { const p = plek(i); return `rij ${p.rij}, kolom ${p.kolom}`; 
 const datum = tijd => { const d = new Date(tijd); return isNaN(d) ? 'onbekende datum' : d.toLocaleString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const aantal = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
 
-export function maakBeheer({ lijst, families, tas, kies }) {
+export function maakBeheer({ lijst, families, tas, kies, gezocht }) {
   const venster = document.getElementById('venster');
   let werker = null; // loopt enkel tijdens Volledig herberekenen
   const stopWerker = () => { werker?.terminate(); werker = null; };
@@ -40,12 +40,25 @@ export function maakBeheer({ lijst, families, tas, kies }) {
   function stapTekst(s, nieuw) {
     if (s.soort === 'uit') return `Uit de tas nemen, van ${waar(s.van)}`;
     if (s.soort === 'opzij') return `Leg even opzij, van ${waar(s.van)}`;
-    return s.van === null ? `${nieuw ? 'Nieuw' : 'Van opzij'}: naar ${waar(s.naar)}` : `Van ${waar(s.van)} naar ${waar(s.naar)}`;
+    return s.van === null ? `${nieuw ? 'In de tas steken' : 'Van opzij'}: ${waar(s.naar)}` : `Van ${waar(s.van)} naar ${waar(s.naar)}`;
   }
   const kleurVan = (stand, code) => alleKleuren(lijst, stand)[code]?.hex ?? tas.oudeKleur(code) ?? '#888888';
   function stappenLijst(stand, hex) {
     return el('ol', { className: 'stappen' }, ...stand.stappen.filter(s => !s.klaar).map(s => el('li', {}, dop(s.code, hex(s.code)), el('span', { textContent: stapTekst(s, !(s.code in stand.ligging)) }))));
   }
+
+  // Invoerveld voor een code, met dezelfde nette schrijfwijze als het zoekveld.
+  function codeVeld(id, begin, kijk, naEnter = () => {}) {
+    const v = el('input', { id, className: 'codeveld', type: 'text', value: netjes(begin).slice(0, MAXCODE), maxLength: MAXCODE, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: 'bv. B03' });
+    v.setAttribute('autocorrect', 'off'); v.setAttribute('autocapitalize', 'characters');
+    v.oninput = e => { if (!e.isComposing) { const n = netjes(v.value).slice(0, MAXCODE); if (n !== v.value) v.value = n; } kijk(); };
+    v.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); v.blur(); naEnter(); } };
+    return v;
+  }
+  // R15 en R015 lijken op elkaar: enkel de nul na de letters verschilt.
+  const kern = c => c.replace(/^([A-Z]+)0+(?=\d)/, '$1');
+  const lijktOp = (raster, c) => raster.filter(x => x && x !== c && kern(x) === kern(c));
+  const zelfdeStand = (stand, nieuw) => nu => { if (nu !== stand) throw new Error('De tas is intussen gewijzigd. Probeer het opnieuw.'); return nieuw; };
 
   // ---- Kleur toevoegen ----
   function toevoegen(begin = '', eerder = null) {
@@ -55,8 +68,7 @@ export function maakBeheer({ lijst, families, tas, kies }) {
     if (!stand.raster.includes(null)) return toon('De tas is vol', [p(`Er zitten ${N} markers in de tas en er is geen vakje meer vrij. Je kunt geen kleur meer toevoegen.`)], [knop('Sluiten', sluit, 'hoofd')]);
     const kleuren = alleKleuren(lijst, stand), bron = new Map(lijst.map(k => [k.code, k]));
     let gekozenKleur = false, gekozenFamilie = false, vorigeCode = null;
-    const code = el('input', { id: 'nieuweStift', type: 'text', value: begin, maxLength: MAXCODE, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: 'bv. B03' });
-    code.setAttribute('autocorrect', 'off'); code.setAttribute('autocapitalize', 'characters');
+    const code = codeVeld('nieuweStift', begin, kijk, () => { if (!verder.disabled) verder.click(); });
     const kleur = el('input', { id: 'nieuweKleur', type: 'color', value: '#808080' });
     const familie = el('select', { id: 'nieuweFamilie' }, el('option', { value: '', textContent: 'Kies een familie' }), ...families.map(f => el('option', { value: f, textContent: f })));
     const bericht = p('', 'bericht'), kleurUitleg = p('', 'klein'), familieUitleg = p('', 'klein'), voorbeeld = el('span', { className: 'dopje groot' });
@@ -71,20 +83,17 @@ export function maakBeheer({ lijst, families, tas, kies }) {
         if (bekend) { kleur.value = bekend.hex; familie.value = bekend.familie; } else { kleur.value = '#808080'; familie.value = ''; }
       }
       if (!bekend && gekozenKleur && !gekozenFamilie) familie.value = stelFamilieVoor(kleur.value, kleuren);
-      const lijkt = stand.raster.filter(x => x && x !== c && x.replace(/^([A-Z]+)0+(?=\d)/, '$1') === c.replace(/^([A-Z]+)0+(?=\d)/, '$1'));
+      const lijkt = lijktOp(stand.raster, c), kaartKleur = bron.get(c)?.hex;
       bericht.textContent = !c ? 'Typ de code die op de dop staat.' : zit >= 0 ? `${c} zit al in de tas: ${waar(zit)}. Heb je er nog een, dan is dat een dubbele. Leg hem apart.`
-        : (bekend ? 'Deze kleur staat in de lijst. Kijk kleur en familie na.' : `${c} staat niet in de lijst. Kijk de code na. Is het een nieuwe kleur of een ander merk, kies dan zelf de kleur.`) + (lijkt.length ? ` Let op: ${lijkt.join(' en ')} zit al in de tas en is een andere marker.` : '');
+        : (bekend ? `${bron.has(c) ? 'Deze kleur staat in de lijst.' : 'Deze kleur gebruikte je al eerder.'} Kijk kleur en familie na.` : `${c} staat niet in de lijst. Kijk de code na. Is het een nieuwe kleur of een ander merk, kies dan zelf de kleur.`) + (lijkt.length ? ` Let op: ${lijkt.join(' en ')} zit al in de tas en is een andere marker.` : '');
       details.hidden = !c || zit >= 0;
-      kleurUitleg.textContent = bekend && !gekozenKleur ? 'Volgens de kleurenkaart. Tik om aan te passen.' : gekozenKleur ? 'Zelf gekozen.' : 'Tik op het vakje en kies de kleur.';
+      kleurUitleg.textContent = bekend && !gekozenKleur ? `${bekend.hex === kaartKleur ? 'Volgens de kleurenkaart' : 'Zoals je eerder koos'}. Tik om aan te passen.` : gekozenKleur ? 'Zelf gekozen.' : 'Tik op het vakje en kies de kleur.';
       familieUitleg.textContent = gekozenFamilie ? 'Zelf gekozen.' : !familie.value ? 'Volgt zodra je een kleur kiest.' : bron.get(c)?.familieBron === 'vastgelegd' ? '' : 'Dit is een voorstel. Je mag het aanpassen.';
       verf(voorbeeld, kleur.value).textContent = c; voorbeeld.classList.toggle('erglang', c.length > 5);
       verder.disabled = !c || zit >= 0 || !familie.value || !(bekend || gekozenKleur);
     }
-    code.oninput = e => { if (!e.isComposing) { const n = netjes(code.value).slice(0, MAXCODE); if (n !== code.value) code.value = n; } kijk(); };
-    code.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); code.blur(); if (!verder.disabled) verder.click(); } };
     kleur.oninput = () => { gekozenKleur = true; kijk(); };
     familie.onchange = () => { gekozenFamilie = true; kijk(); };
-    code.value = netjes(begin).slice(0, MAXCODE);
     toon('Kleur toevoegen', [el('label', { htmlFor: 'nieuweStift', textContent: 'Code op de dop' }), code, bericht, details], [knop('Annuleren', sluit), verder]);
     kijk();
     if (eerder) { // terug uit het voorbeeld: hou vast wat ze zelf koos
@@ -96,7 +105,7 @@ export function maakBeheer({ lijst, families, tas, kies }) {
 
   function voorstel(code, kleur) {
     const stand = tas.stand, kleuren = { ...alleKleuren(lijst, stand), [code]: kleur };
-    let raster; try { raster = voegRustigToe(stand.raster, code, kleuren); } catch (f) { return mis(f); }
+    let raster; try { raster = opOudePlaats(stand, code, kleuren) ?? voegRustigToe(stand.raster, code, kleuren); } catch (f) { return mis(f); }
     if (raster) return bevestig(code, kleur, raster, false);
     toon('Geen eenvoudige plaats', [p(`Voor ${code} is er geen plaats zonder dat een familie in twee stukken valt. De app kan wel de hele tas opnieuw berekenen.`), p('Let op: dan kunnen meer dan honderd markers verhuizen.', 'waarschuwing')],
       [knop('Terug', () => toevoegen(code, kleur)), knop('Volledig herberekenen', () => volledig(code, kleur), 'hoofd')]);
@@ -124,11 +133,42 @@ export function maakBeheer({ lijst, families, tas, kies }) {
       isVolledig ? null : el('button', { type: 'button', className: 'tekstknop', textContent: 'Liever de hele tas opnieuw laten berekenen', onclick: () => vraagVolledig(code, kleur) })],
     [knop('Terug', () => toevoegen(code, kleur)), knop('Toevoegen', async e => {
       e.target.disabled = true;
-      try { await tas.wijzig(nu => { if (nu !== stand) throw new Error('De tas is intussen gewijzigd. Probeer het opnieuw.'); return nieuw; }); navigator.storage?.persist?.().catch(() => {}); kies(code); verhuislijst(); } catch (f) { mis(f); }
+      try { await tas.wijzig(zelfdeStand(stand, nieuw)); navigator.storage?.persist?.().catch(() => {}); kies(code); verhuislijst(); } catch (f) { mis(f); }
     }, 'hoofd')]);
   }
   const vraagVolledig = (code, kleur) => toon('Hele tas opnieuw berekenen?', [p('De app zoekt dan voor elke marker de beste plaats. Dat geeft de mooiste overgangen, maar meer dan honderd markers kunnen verhuizen.', 'waarschuwing'), p('Je ziet eerst een voorbeeld. Er verandert nog niets.')],
     [knop('Terug', () => voorstel(code, kleur)), knop('Voorbeeld berekenen', () => volledig(code, kleur), 'hoofd')]);
+
+  // ---- Kleur verwijderen ----
+  function verwijderen(begin = '') {
+    if (!magBewaren) { sluit(); uitleg('Kleuren verwijderen kan in de app op je beginscherm, zodat je gegevens goed bewaard blijven.'); return; }
+    if (tas.fout) return mis(tas.fout);
+    const { stand } = tas, kleuren = alleKleuren(lijst, stand), nu = nuInTas(stand), stukken = gesplitst(stand.raster, kleuren);
+    const code = codeVeld('wegStift', begin, kijk), bericht = p('', 'bericht'), plaats = el('div', { className: 'plaats' }), letOp = p('', 'waarschuwing');
+    const weg = knop('Verwijderen', async () => {
+      weg.disabled = true;
+      const c = code.value, i = stand.raster.indexOf(c);
+      try {
+        await tas.wijzig(zelfdeStand(stand, verwijder(stand, c, new Date().toISOString()))); navigator.storage?.persist?.().catch(() => {}); kies('');
+        const open = nogTeDoen(tas.stand);
+        toon(`${c} is verwijderd`, [p(`Het vakje op ${waar(i)} is nu vrij.`), open ? p(`Je verhuislijst is nog niet af: ${aantal(open, 'stap', 'stappen')} te gaan.`) : null, p('Vergist? Kies Beheer en dan Ongedaan maken.')],
+          [open ? knop('Verhuislijst', verhuislijst) : knop('Back-up opslaan', bewaarBackup), knop('Sluiten', sluit, 'hoofd')]);
+      } catch (f) { mis(f); }
+    }, 'hoofd');
+    function kijk() {
+      const c = code.value, i = stand.raster.indexOf(c), vast = c in VAST, lijkt = c ? lijktOp(stand.raster, c) : [];
+      const breekt = i >= 0 && !vast ? gesplitst(stand.raster.with(i, null), kleuren).filter(f => !stukken.includes(f)) : [];
+      const ligt = nu[c] === undefined ? 'Je hebt deze marker nog niet in de tas gestoken. De app haalt hem uit de verhuislijst.' : nu[c] === null ? 'Deze marker ligt nu opzij. Steek hem niet terug in de tas.' : `Neem de marker uit de tas${nu[c] === i ? '' : `. Hij ligt nu nog op ${waar(nu[c])}`}.`;
+      bericht.textContent = !c ? 'Typ de code van de marker die weg mag.' : vast ? `${c} heeft een vaste plaats in de tas en kan niet weg. Heb je een nieuwe ${c}, steek die dan in hetzelfde vakje.`
+        : i >= 0 ? `${ligt} Het vakje komt vrij en alle andere markers blijven staan.` : stand.raster.some(x => x?.startsWith(c)) ? 'Typ de volledige code.' : `${c} zit niet in de tas.`;
+      if (lijkt.length && !vast) bericht.textContent += ` Let op: ${lijkt.join(' en ')} is een andere marker.`;
+      plaats.hidden = i < 0; if (i >= 0) plaats.replaceChildren(dop(c, kleuren[c].hex), el('strong', { textContent: waar(i).replace('rij', 'Rij') }));
+      letOp.hidden = !breekt.length; letOp.textContent = `${breekt.join(' en ')} ligt daarna in twee stukken. Zoeken blijft gewoon werken, maar voor een nieuwe kleur kan de app dan de hele tas moeten herberekenen.`;
+      weg.disabled = i < 0 || vast;
+    }
+    toon('Kleur verwijderen', [el('label', { htmlFor: 'wegStift', textContent: 'Code op de dop' }), code, plaats, bericht, letOp], [knop('Annuleren', menu), weg]);
+    kijk(); if (!code.value) code.focus();
+  }
 
   // ---- Verhuislijst ----
   function verhuislijst() {
@@ -156,7 +196,7 @@ export function maakBeheer({ lijst, families, tas, kies }) {
     const { stand } = tas, v = stand.vorige.at(-1); if (!v) return;
     const nieuw = maakOngedaan(stand);
     toon('Ongedaan maken', [p(`Dit draait terug: ${v.tekst} op ${datum(v.tijd)}.`), p(nieuw.stappen.length ? 'De indeling van daarvoor komt terug. Deze markers moeten dan verhuizen:' : 'Je had nog niets verplaatst, dus er moet niets verhuizen.'), nieuw.stappen.length ? stappenLijst(nieuw, c => kleurVan(stand, c)) : null],
-      [knop('Annuleren', menu), knop('Terugdraaien', async () => { try { await tas.wijzig(nu => { if (nu !== stand) throw new Error('De tas is intussen gewijzigd. Probeer het opnieuw.'); return nieuw; }); kies(''); if (nieuw.stappen.length) verhuislijst(); else menu(); } catch (f) { mis(f); } }, 'hoofd')]);
+      [knop('Annuleren', menu), knop('Terugdraaien', async () => { try { await tas.wijzig(zelfdeStand(stand, nieuw)); kies(''); if (nieuw.stappen.length) verhuislijst(); else menu(); } catch (f) { mis(f); } }, 'hoofd')]);
   }
 
   // ---- Back-up ----
@@ -184,10 +224,11 @@ export function maakBeheer({ lijst, families, tas, kies }) {
 
   // ---- Beheer ----
   function menu() {
-    const { stand } = tas, open = nogTeDoen(stand), n = stand.raster.filter(Boolean).length;
+    const { stand } = tas, open = nogTeDoen(stand), n = stand.raster.filter(Boolean).length, zoekt = gezocht(), weg = stand.raster.includes(zoekt) ? zoekt : '';
     const rij = (titel, onder, doe, uit) => { const b = el('button', { type: 'button', className: 'keuze', onclick: doe, disabled: !!uit }, el('strong', { textContent: titel }), el('span', { textContent: onder })); return b; };
     toon('Beheer', [p(tas.fout ? tas.fout.message : `${n} markers in de tas, ${aantal(N - n, 'vakje', 'vakjes')} vrij.`, tas.fout ? 'waarschuwing' : ''),
       rij('Kleur toevoegen', 'De app zoekt een plaats en toont wat er verhuist', () => toevoegen(), tas.fout),
+      rij('Kleur verwijderen', weg ? `${weg} uit de tas halen, of een andere marker` : 'Het vakje komt vrij, de rest blijft staan', () => verwijderen(weg), tas.fout),
       rij('Verhuislijst', open ? `Nog ${aantal(open, 'stap', 'stappen')} te gaan` : 'Alles ligt op zijn plaats', verhuislijst, !stand.stappen.length),
       rij('Ongedaan maken', stand.vorige.length ? `Laatste wijziging: ${stand.vorige.at(-1).tekst}` : 'Er is nog niets gewijzigd', ongedaan, !stand.vorige.length),
       rij('Back-up opslaan', tas.backup ? `Laatste back-up: ${datum(tas.backup)}` : 'Nog geen back-up gemaakt op dit toestel', bewaarBackup, tas.fout),

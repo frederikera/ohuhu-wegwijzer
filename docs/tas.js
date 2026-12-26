@@ -1,11 +1,11 @@
-// De regels van de tas: toevoegen, verhuislijst, ongedaan maken en back-up. Geen scherm en geen opslag.
+// De regels van de tas: toevoegen, verwijderen, verhuislijst, ongedaan maken en back-up. Geen scherm en geen opslag.
 // Een 'stand' bevat alles wat van de gebruikster is:
 //   raster      294 plaatsen met een code of null: zo hoort de tas te zijn
 //   kleuren     kleur en familie van wat ze zelf toevoegde
 //   vorige      eerdere indelingen, voor Ongedaan maken
 //   ligging     waar elke marker lag toen de verhuislijst gemaakt werd (null = in de hand)
 //   stappen     de verhuislijst, met wat al afgevinkt is
-import { KOL, N, VAST } from './cirkel.js';
+import { KOL, N, VAST, gesplitst } from './cirkel.js';
 
 export const MAXCODE = 7, MAXVORIGE = 100;
 export const plek = i => ({ rij: Math.floor(i / KOL) + 1, kolom: i % KOL + 1 });
@@ -50,8 +50,25 @@ function wissel(stand, raster, kleuren, vorige) {
   const ligging = nuInTas(stand);
   return { versie: 1, raster, kleuren, vorige, ligging, stappen: maakStappen(ligging, raster) };
 }
-export const voegToe = (stand, code, kleur, raster, tijd) => wissel(stand, raster, { ...stand.kleuren, [code]: { hex: kleur.hex, familie: kleur.familie } },
-  [...stand.vorige, { raster: stand.raster, kleuren: stand.kleuren, tekst: `${code} toegevoegd`, tijd }].slice(-MAXVORIGE));
+const onthoud = (stand, tekst, tijd) => [...stand.vorige, { raster: stand.raster, kleuren: stand.kleuren, tekst, tijd }].slice(-MAXVORIGE);
+export const voegToe = (stand, code, kleur, raster, tijd) => wissel(stand, raster, { ...stand.kleuren, [code]: { hex: kleur.hex, familie: kleur.familie } }, onthoud(stand, `${code} toegevoegd`, tijd));
+
+// Het vakje komt vrij en alle andere markers blijven staan. Ze neemt de marker er meteen uit, dus die stap staat al afgevinkt.
+// De kleur zelf blijft bekend, voor als ze later een nieuwe koopt.
+export function verwijder(stand, code, tijd) {
+  if (code in VAST || !stand.raster.includes(code)) throw new Error(`${code} kan niet verwijderd worden.`);
+  const nieuw = wissel(stand, stand.raster.map(c => c === code ? null : c), stand.kleuren, onthoud(stand, `${code} verwijderd`, tijd));
+  if (nieuw.ligging[code] === null) delete nieuw.ligging[code];
+  const weg = nieuw.stappen.filter(s => s.code === code).map(s => ({ ...s, klaar: true }));
+  return { ...nieuw, stappen: [...weg, ...nieuw.stappen.filter(s => s.code !== code)] };
+}
+// Zat deze kleur vroeger al in de tas en is dat vakje nog vrij? Dan mag ze gewoon terug. Anders null.
+export function opOudePlaats(stand, code, kleuren) {
+  const v = stand.vorige.findLast(v => v.raster.includes(code)), i = v ? v.raster.indexOf(code) : -1;
+  if (i < 0 || stand.raster[i] !== null || stand.raster.includes(code)) return null;
+  const raster = stand.raster.with(i, code), stukken = gesplitst(stand.raster, kleuren);
+  return gesplitst(raster, kleuren).every(f => stukken.includes(f)) ? raster : null;
+}
 export const maakOngedaan = stand => { const v = stand.vorige.at(-1); return wissel(stand, v.raster, v.kleuren, stand.vorige.slice(0, -1)); };
 // De lijst loopt altijd van boven naar onder: de eerste 'aantal' stappen zijn gedaan, de rest niet. Zo liggen er nooit twee markers in één vakje.
 export const vinkAf = (stand, aantal) => ({ ...stand, stappen: stand.stappen.map((s, i) => ({ ...s, klaar: i < aantal })) });
