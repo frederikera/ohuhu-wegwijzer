@@ -1,0 +1,21 @@
+{
+"kolommen": 21,
+"rijen": 14,
+"families": ["Rood", "Roze en magenta", "Paars", "Blauw", "Turquoise", "Groen", "Geel", "Geeloranje", "Oranje", "Huidtinten", "Aardetinten", "Grijs en zwart"],
+"raster": [
+["R210", "120", "WG38", "BGY24", "GG07", "CG18", "YGY18", "E513", "E314", "E914", "E615", "E713", "E612", "E66", "E69", "E47", "Y412", "YR38", "Y413", "YR312", "YR515"],
+["R513", "R612", "BGY18", "CG28", "CG17", "GG12", "BGY13", "E413", "E511", "E814", "E614", "YR314", "E610", "E49", "E75", "YR47", "YR57", "YR37", "YR39", "YR213", "YR513"],
+["R015", "R59", "YR215", "WG08", "WG06", "GG11", "CG24", "YGY17", "E711", "E313", "Y416", "YR313", "E58", "E85", "YR45", "YR33", "YR58", "E46", "YR511", "YR112", "YR015"],
+["R016", "R413", "R014", "R48", "YGY05", "YGY11", "BGY02", "GG25", "E97", "Y515", "Y415", "E311", "E19", "E81", "YR52", "YR04", "YR34", "YR07", "YR09", "FY01", "Y215"],
+["R211", "R412", "R012", "FY02", "R16", "YGY13", "CG02", "BGY00", "E06", "E011", "E211", "E17", "Y62", "YR02", "YR00", "YR03", "E44", "YR17", "Y46", "Y213", "Y216"],
+["R212", "R312", "R410", "R112", "R15", null, null, null, null, null, null, null, null, null, null, null, "Y45", "Y59", "Y410", "YR19", "Y29"],
+["RV311", "RV39", "RV09", "R25", null, null, null, null, null, null, null, null, null, null, null, null, "Y55", "Y39", "Y49", "Y311", "Y28"],
+["RV310", "RV08", "RV04", "R23", "R22", null, null, null, null, null, null, null, null, null, null, null, null, "Y42", "Y26", "Y27", "Y111"],
+["RV29", "R26", "RV34", "R50", "RV01", null, null, null, null, null, null, null, null, null, null, null, "Y00", "Y34", "Y03", "Y06", "Y19"],
+["RV28", "R56", "RV35", "RV23", "V32", "V34", "V22", "B27", "BV35", "B02", "BV32", "BG04", "BG21", "G41", "G34", "YG66", "YG06", "YG111", "Y02", "Y17", "Y09"],
+["R310", "R57", "RV57", "V18", "V14", "BV15", "V38", "BV48", "B311", "B28", "B06", "B05", "BG05", "BG24", "G24", "G44", "YG07", "YG112", "YG012", "YG113", "FY00"],
+["RV514", "R69", "V08", "V412", "V46", "V29", "BV414", "B412", "BV08", "BV38", "BV58", "B08", "BG19", "BG310", "YG36", "G49", "G47", "YG610", "YG29", "YG312", "YG212"],
+["RV515", "V015", "V112", "V010", "FY04", "BV28", "BV013", "BV315", "BV415", "BV310", "B111", "B09", "BG114", "BG09", "G012", "G36", "G410", "YG611", "G310", "YG413", "YG215"],
+["R615", "BV115", "V013", "V414", "BV210", "V416", "BV015", "B115", "BV312", "BV311", "B015", "B112", "BG011", "BG311", "G013", "BG211", "G210", "G311", "G312", "G313", "G315"]
+]
+}

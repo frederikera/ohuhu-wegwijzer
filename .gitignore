@@ -1,0 +1,8 @@
+# Blijft alleen op de eigen computer
+referentie/
+START-PROMPT.md
+PROJECT-RULES.md
+CLAUDE.md
+.claude/
+*.zip
+.DS_Store
