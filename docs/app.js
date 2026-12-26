@@ -153,7 +153,10 @@ function start(indeling, lijst, stand, bewaard, fout) {
   wis.addEventListener('click', () => { veld.value = ''; toon(); veld.focus(); });
   beheerKnop.addEventListener('click', beheer.menu); beheerKnop.disabled = false;
   $('kleurkeuze').addEventListener('click', kleurkeuze.start); $('kleurkeuze').disabled = false;
-  vak.addEventListener('click', e => { const v = e.target.closest('button.vak'); if (v) { veld.blur(); kies(v.dataset.code); } });
+  // Een tweede tik op dezelfde marker maakt de selectie ongedaan, net als een tik naast de tas.
+  const gekozen = () => zoeker.zoek(veld.value).plek?.code;
+  vak.addEventListener('click', e => { const v = e.target.closest('button.vak'); if (v) { veld.blur(); kies(v.dataset.code === gekozen() ? '' : v.dataset.code); } });
+  document.addEventListener('click', e => { if (gekozen() && !e.target.closest('#tas, #zoekform, #antwoord, #balk, #melding, #venster, button')) { veld.blur(); kies(''); } });
   // Met een los toetsenbord mag je gewoon beginnen typen, ook als het codeveld niet gekozen is.
   document.addEventListener('keydown', e => {
     if ($('venster').open) return;
