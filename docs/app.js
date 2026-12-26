@@ -5,7 +5,7 @@ import { lees, bewaar } from './opslag.js';
 import { maakBeheer } from './beheer.js';
 import { el, verf } from './scherm.js';
 
-const $ = id => document.getElementById(id), veld = $('code'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), beheerKnop = $('beheer');
+const $ = id => document.getElementById(id), veld = $('zoekveld'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), beheerKnop = $('beheer');
 const haal = async pad => { const a = await fetch(pad); if (!a.ok) throw new Error(pad); return a.json(); };
 
 try {

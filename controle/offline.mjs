@@ -29,7 +29,7 @@ try {
   const tot = async (x, ms = 6000) => { for (let t = 0; t < ms; t += 100) { if (await js(x).catch(() => 0)) return true; await slaap(100); } return false; };
   const ga = async () => { await cdp('Page.navigate', { url: U }); await slaap(300); };
   await cdp('Page.enable'); await cdp('Runtime.enable');
-  const stand = "document.getElementById('stand')?.textContent", alle = `(async()=>{const r=(await(await fetch('data/indeling.json')).json()).raster,v=document.getElementById('code');let n=0;r.forEach((x,i)=>x.forEach((c,k)=>{if(!c)return;v.value=c;v.dispatchEvent(new Event('input'));if(document.querySelector('.plek strong')?.textContent==='Rij '+(i+1)+', kolom '+(k+1))n++}));return n})()`;
+  const stand = "document.getElementById('stand')?.textContent", alle = `(async()=>{const r=(await(await fetch('data/indeling.json')).json()).raster,v=document.getElementById('zoekveld');let n=0;r.forEach((x,i)=>x.forEach((c,k)=>{if(!c)return;v.value=c;v.dispatchEvent(new Event('input'));if(document.querySelector('.plek strong')?.textContent==='Rij '+(i+1)+', kolom '+(k+1))n++}));return n})()`;
   // Eerste keer openen en meteen een nieuwe versie, zonder herladen. Daarna alles wissen voor de rest van de test.
   const nieuw = () => { appendFileSync(map + '/docs/app.js', '\nwindow.VROEG = (window.VROEG || 0) + 1;\n'); execFileSync('node', [map + '/controle/versie.mjs', '--zet']); };
   const kopie = readFileSync(map + '/docs/app.js'), kopieSw = readFileSync(map + '/docs/sw.js');

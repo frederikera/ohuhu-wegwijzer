@@ -55,7 +55,7 @@ export function maakBeheer({ lijst, families, tas, kies }) {
     if (!stand.raster.includes(null)) return toon('De tas is vol', [p(`Er zitten ${N} markers in de tas en er is geen vakje meer vrij. Je kunt geen kleur meer toevoegen.`)], [knop('Sluiten', sluit, 'hoofd')]);
     const kleuren = alleKleuren(lijst, stand), bron = new Map(lijst.map(k => [k.code, k]));
     let gekozenKleur = false, gekozenFamilie = false, vorigeCode = null;
-    const code = el('input', { id: 'nieuweCode', type: 'text', value: begin, maxLength: MAXCODE, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: 'bv. B03' });
+    const code = el('input', { id: 'nieuweStift', type: 'text', value: begin, maxLength: MAXCODE, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: 'bv. B03' });
     code.setAttribute('autocorrect', 'off'); code.setAttribute('autocapitalize', 'characters');
     const kleur = el('input', { id: 'nieuweKleur', type: 'color', value: '#808080' });
     const familie = el('select', { id: 'nieuweFamilie' }, el('option', { value: '', textContent: 'Kies een familie' }), ...families.map(f => el('option', { value: f, textContent: f })));
@@ -85,7 +85,7 @@ export function maakBeheer({ lijst, families, tas, kies }) {
     kleur.oninput = () => { gekozenKleur = true; kijk(); };
     familie.onchange = () => { gekozenFamilie = true; kijk(); };
     code.value = netjes(begin).slice(0, MAXCODE);
-    toon('Kleur toevoegen', [el('label', { htmlFor: 'nieuweCode', textContent: 'Code op de dop' }), code, bericht, details], [knop('Annuleren', sluit), verder]);
+    toon('Kleur toevoegen', [el('label', { htmlFor: 'nieuweStift', textContent: 'Code op de dop' }), code, bericht, details], [knop('Annuleren', sluit), verder]);
     kijk();
     if (eerder) { // terug uit het voorbeeld: hou vast wat ze zelf koos
       const b = kleuren[code.value]; gekozenKleur = eerder.hex !== b?.hex; gekozenFamilie = eerder.familie !== (b?.familie ?? stelFamilieVoor(eerder.hex, kleuren));

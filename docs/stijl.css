@@ -28,12 +28,12 @@ header { display: flex; gap: 24px; align-items: flex-end; height: calc(104px + v
 #zoekform { flex: none; width: 216px; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
 .veld { position: relative; }
-#code {
+#zoekveld {
   width: 100%; height: 56px; padding: 0 48px 0 14px; border: 2px solid var(--inkt); border-radius: 10px;
   background: var(--papier); color: inherit; font: 600 26px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   text-transform: uppercase; -webkit-appearance: none; appearance: none;
 }
-#code::placeholder { color: #70757f; font-weight: 400; text-transform: none; }
+#zoekveld::placeholder { color: #70757f; font-weight: 400; text-transform: none; }
 #wis { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border: 0; background: none; font-size: 28px; line-height: 1; color: var(--zacht); }
 
 #antwoord { flex: 1; height: 80px; display: flex; align-items: center; gap: 16px; }
@@ -111,8 +111,8 @@ footer { max-width: 100ch; margin: 0 auto; padding: 12px 16px 20px; text-align: 
 .keuze strong { display: block; color: var(--accent); }
 .keuze:disabled strong { color: inherit; }
 .keuze span { font-size: 15px; color: var(--zacht); }
-#nieuweCode { width: 100%; max-width: 240px; height: 56px; margin-bottom: 12px; padding: 0 14px; border: 2px solid var(--inkt); border-radius: 10px; background: var(--papier); color: inherit; font: 600 26px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; text-transform: uppercase; -webkit-appearance: none; appearance: none; }
-#nieuweCode::placeholder { color: #70757f; font-weight: 400; text-transform: none; }
+#nieuweStift { width: 100%; max-width: 240px; height: 56px; margin-bottom: 12px; padding: 0 14px; border: 2px solid var(--inkt); border-radius: 10px; background: var(--papier); color: inherit; font: 600 26px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; text-transform: uppercase; -webkit-appearance: none; appearance: none; }
+#nieuweStift::placeholder { color: #70757f; font-weight: 400; text-transform: none; }
 .velden { display: grid; grid-template-columns: auto 1fr 1.3fr; gap: 20px; align-items: start; }
 #nieuweKleur { width: 100%; height: 48px; padding: 4px; border: 1px solid var(--lijn); border-radius: 10px; background: var(--papier); }
 #nieuweFamilie { width: 100%; height: 48px; padding: 0 12px; border: 1px solid var(--lijn); border-radius: 10px; background: var(--papier); color: inherit; font: inherit; }
