@@ -1,7 +1,10 @@
 // Alles wat met het toestel te maken heeft: werken zonder internet, vernieuwen en de uitleg voor het beginscherm.
 const $ = id => document.getElementById(id), melding = $('melding'), stand = $('stand');
-const opBeginscherm = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-const opAppleTablet = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+export const opBeginscherm = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+export const opAppleTablet = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+
+// Op een iPad heeft de app op het beginscherm een eigen opslag, die niet zomaar gewist wordt. Enkel daar mag ze gegevens invoeren.
+export const magBewaren = !opAppleTablet || opBeginscherm;
 
 function meld(tekst, ...knoppen) {
   const p = document.createElement('p'); p.textContent = tekst;
@@ -12,11 +15,11 @@ function meld(tekst, ...knoppen) {
 }
 const sluit = () => { melding.hidden = true; };
 
-const uitleg = () => meld('Zet deze app op je beginscherm: tik in Safari op de deelknop (vierkant met pijl omhoog), dan op Toon meer en Zet op beginscherm. Laat Open als webapp aan staan en tik op Voeg toe.',
+export const uitleg = (vooraf = '') => meld((vooraf && vooraf + ' ') + 'Zet deze app op je beginscherm: tik in Safari op de deelknop (vierkant met pijl omhoog), dan op Toon meer en Zet op beginscherm. Laat Open als webapp aan staan en tik op Voeg toe.',
   ['Sluiten', () => { sluit(); try { sessionStorage.setItem('uitleg', 'gezien'); } catch {} }]);
 
 if (opAppleTablet && !opBeginscherm) {
-  $('hoe').hidden = false; $('hoe').onclick = uitleg;
+  $('hoe').hidden = false; $('hoe').onclick = () => uitleg();
   let gezien = false; try { gezien = !!sessionStorage.getItem('uitleg'); } catch {}
   if (!gezien) uitleg();
 }

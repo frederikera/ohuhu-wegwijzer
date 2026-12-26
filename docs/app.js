@@ -1,81 +1,105 @@
 import { maakZoeker, netjes } from './zoeken.js';
+import { KOL } from './cirkel.js';
+import { MAXCODE, plek, beginStand, alleKleuren, keurStand, nuInTas, nogTeDoen } from './tas.js';
+import { lees, bewaar } from './opslag.js';
+import { maakBeheer } from './beheer.js';
+import { el, verf } from './scherm.js';
 
-const $ = id => document.getElementById(id), veld = $('code'), tas = $('tas'), antwoord = $('antwoord'), wis = $('wis');
+const $ = id => document.getElementById(id), veld = $('code'), vak = $('tas'), antwoord = $('antwoord'), wis = $('wis'), beheerKnop = $('beheer');
 const haal = async pad => { const a = await fetch(pad); if (!a.ok) throw new Error(pad); return a.json(); };
-const maak = (soort, klas, tekst) => { const e = document.createElement(soort); if (klas) e.className = klas; if (tekst != null) e.textContent = tekst; return e; };
-
-// Zwarte of witte letters, naargelang wat het best leesbaar is op de kleur.
-const letters = hex => {
-  const [r, g, b] = [1, 3, 5].map(p => { const v = parseInt(hex.slice(p, p + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
-  return .2126 * r + .7152 * g + .0722 * b > .179 ? '#000' : '#fff';
-};
-const verf = (e, hex) => { e.style.setProperty('--k', hex); e.style.setProperty('--t', letters(hex)); return e; };
 
 try {
-  const [indeling, kleuren] = await Promise.all([haal('data/indeling.json'), haal('data/kleuren.json')]);
-  start(indeling, maakZoeker(indeling, kleuren));
+  const [indeling, lijst] = await Promise.all([haal('data/indeling.json'), haal('data/kleuren.json')]);
+  let bewaard = {}, fout = null, stand = beginStand(indeling);
+  try {
+    bewaard = await lees();
+    if (bewaard.nu) stand = keurStand(bewaard.nu.stand, lijst, indeling.families);
+  } catch (f) { console.error(f); fout = new Error('Je eigen gegevens konden niet gelezen worden. Je ziet nu de oorspronkelijke indeling. Zet een back-up terug via Beheer.'); }
+  start(indeling, lijst, stand, bewaard, fout);
 } catch (fout) {
   console.error(fout);
-  antwoord.replaceChildren(maak('p', '', 'De gegevens van de tas konden niet geladen worden. Sluit de app en open ze opnieuw.'));
+  antwoord.replaceChildren(el('p', { textContent: 'De gegevens van de tas konden niet geladen worden. Sluit de app en open ze opnieuw.' }));
 }
 
-function start(indeling, zoeker) {
-  const vakken = new Map(), nummers = [];
-  const nummer = (n, soort) => { const e = maak('span', 'nr', n); nummers.push({ e, soort, n }); return e; };
+function start(indeling, lijst, stand, bewaard, fout) {
+  let zoeker, ligging, vakken, alle, nummers, revisie = bewaard.nu?.revisie ?? 0, rij = Promise.resolve();
 
-  tas.append(maak('span'));
-  for (let k = 1; k <= indeling.kolommen; k++) tas.append(nummer(k, 'kolom'));
-  const alle = [];
-  indeling.raster.forEach((rij, r) => {
-    tas.append(nummer(r + 1, 'rij'));
-    rij.forEach((code, k) => {
-      const e = maak(code ? 'button' : 'div', 'vak');
-      if (code) {
-        const p = zoeker.plaats.get(code);
-        e.type = 'button'; e.dataset.code = code;
-        e.setAttribute('aria-label', `${code}, rij ${r + 1}, kolom ${k + 1}, ${p.familie}`);
-        e.append(verf(maak('b', code.length > 4 ? 'lang' : '', code), p.hex));
-        vakken.set(code, e);
-      }
-      alle.push({ e, rij: r + 1, kolom: k + 1 });
-      tas.append(e);
-    });
-  });
-
+  // Alles wat de tas wijzigt, loopt langs hier: eerst bewaren op het toestel, dan pas tonen.
+  const naElkaar = werk => { const p = rij.then(werk); rij = p.catch(() => {}); return p; };
+  const tas = {
+    get stand() { return stand; }, fout, backup: bewaard.backup, reserve: bewaard.reserve ? keurReserve(bewaard.reserve) : null,
+    oudeKleur: code => stand.vorige.map(v => v.kleuren[code]?.hex).findLast(Boolean),
+    wijzig: maak => naElkaar(async () => { const nieuw = maak(stand); revisie = await bewaar(nieuw, revisie); stand = nieuw; bouw(); }),
+    vervang: nieuw => naElkaar(async () => { const oud = tas.fout ? undefined : stand; revisie = await bewaar(nieuw, revisie, oud); if (oud) tas.reserve = oud; tas.fout = null; stand = nieuw; bouw(); })
+  };
+  function keurReserve(r) { try { return keurStand(r, lijst, indeling.families); } catch { return null; } }
   const kies = code => { veld.value = code; toon(); };
-  const knop = code => { const b = verf(maak('button', 'kies', code), zoeker.plaats.get(code).hex); b.type = 'button'; b.onclick = () => { veld.blur(); kies(code); }; return b; };
-  const lijst = (tekst, codes) => { const d = maak('div', 'lijst'), r = maak('div', 'reeks'); r.append(...codes.map(knop)); d.append(maak('p', '', tekst), r); return d; };
+  const beheer = maakBeheer({ lijst, families: indeling.families, tas, kies });
 
-  function teken(uitslag) {
-    const { code, soort, plek, begint, lijktOp } = uitslag;
-    if (soort === 'leeg') return [maak('p', 'uitleg', 'Typ een code of tik op een dop om de plaats te zien.')];
-    if (soort === 'deel') return [lijst(begint.length === 1 ? `1 code begint met ${code}` : `${begint.length} codes beginnen met ${code}`, begint)];
+  // Zet de tas op het scherm volgens de huidige stand.
+  function bouw() {
+    const kleuren = alleKleuren(lijst, stand), rijen = Array.from({ length: indeling.rijen }, (_, r) => stand.raster.slice(r * KOL, (r + 1) * KOL));
+    zoeker = maakZoeker({ raster: rijen }, Object.entries(kleuren).map(([code, k]) => ({ code, ...k })));
+    ligging = nuInTas(stand); vakken = new Map(); alle = []; nummers = [];
+    const nummer = (n, soort) => { const e = el('span', { className: 'nr', textContent: n }); nummers.push({ e, soort, n }); return e; }, uit = [el('span')];
+    for (let k = 1; k <= KOL; k++) uit.push(nummer(k, 'kolom'));
+    rijen.forEach((codes, r) => {
+      uit.push(nummer(r + 1, 'rij'));
+      codes.forEach((code, k) => {
+        const e = el(code ? 'button' : 'div', { className: 'vak' });
+        if (code) {
+          const p = zoeker.plaats.get(code);
+          e.type = 'button'; e.dataset.code = code; e.ariaLabel = `${code}, rij ${r + 1}, kolom ${k + 1}, ${p.familie}`;
+          e.append(verf(el('b', { className: code.length > 5 ? 'erglang' : code.length > 4 ? 'lang' : '', textContent: code }), p.hex));
+          vakken.set(code, e);
+        }
+        alle.push({ e, rij: r + 1, kolom: k + 1 }); uit.push(e);
+      });
+    });
+    vak.replaceChildren(...uit);
+    const open = nogTeDoen(stand);
+    beheerKnop.dataset.open = open || ''; beheerKnop.ariaLabel = open ? `Beheer, nog ${open} te verhuizen` : 'Beheer';
+    toon();
+  }
+
+  const knop = code => { const b = verf(el('button', { className: 'kies', type: 'button', textContent: code }), zoeker.plaats.get(code).hex); b.onclick = () => { veld.blur(); kies(code); }; return b; };
+  const erbij = code => el('button', { type: 'button', className: 'kies erbij', textContent: `${code} toevoegen`, onclick: () => { veld.blur(); beheer.toevoegen(code); } });
+  const lijstje = (tekst, knoppen) => el('div', { className: 'lijst' }, el('p', { textContent: tekst }), el('div', { className: 'reeks' }, ...knoppen));
+
+  // Moet een marker nog verhuizen, zeg dan waar hij nu ligt.
+  function nogNiet(p) {
+    const nu = ligging[p.code]; if (nu === (p.rij - 1) * KOL + p.kolom - 1) return null;
+    return nu === undefined ? 'Nog niet in de tas gestoken' : nu === null ? 'Ligt nu nog opzij' : `Ligt nu nog op rij ${plek(nu).rij}, kolom ${plek(nu).kolom}`;
+  }
+  function teken({ code, soort, plek: p, begint, lijktOp, bekend }) {
+    if (soort === 'leeg') return [el('p', { className: 'uitleg', textContent: tas.fout ? tas.fout.message : 'Typ een code of tik op een dop om de plaats te zien.' })];
+    if (soort === 'deel') return [lijstje(begint.length === 1 ? `1 code begint met ${code}` : `${begint.length} codes beginnen met ${code}`, [...begint.map(knop), ...(bekend ? [erbij(code)] : [])])];
     if (soort !== 'gevonden') {
-      const tekst = soort === 'nietInTas' ? `${code} bestaat, maar zit niet in deze tas.` : `${code} staat niet in de lijst. Kijk de code op de dop nog eens na.`;
-      return lijktOp.length ? [lijst(`${tekst} Bedoel je deze?`, lijktOp)] : [maak('p', '', tekst)];
+      const tekst = soort === 'nietInTas' ? `${code} zit niet in deze tas.` : `${code} staat niet in de lijst. Kijk de code na.`;
+      return [lijstje(tekst + (lijktOp.length ? ' Bedoel je deze?' : ''), [...lijktOp.map(knop), ...(code.length <= MAXCODE ? [erbij(code)] : [])])];
     }
-    const p = maak('div', 'plek');
-    p.append(maak('strong', '', `Rij ${plek.rij}, kolom ${plek.kolom}`), maak('span', '', plek.familie));
-    const uit = [verf(maak('div', 'dop', code), plek.hex), p];
-    if (lijktOp.length) { const x = maak('div', 'extra let-op'); x.append(maak('p', '', `Let op: ${lijktOp.join(' en ')} is een andere marker.`), ...lijktOp.map(knop)); uit.push(x); }
-    else if (begint.length) { const x = maak('div', 'extra'); x.append(maak('p', '', 'Of bedoel je:'), ...begint.map(knop)); uit.push(x); }
+    const nog = nogNiet(p), info = el('div', { className: 'plek' }, el('strong', { textContent: `Rij ${p.rij}, kolom ${p.kolom}` }), el('span', { textContent: p.familie }));
+    if (nog) info.append(el('span', { className: 'nog', textContent: nog }));
+    const uit = [verf(el('div', { className: 'dop' + (code.length > 5 ? ' erglang' : ''), textContent: code }), p.hex), info];
+    if (lijktOp.length) uit.push(el('div', { className: 'extra let-op' }, el('p', { textContent: 'Niet verwarren met' }), ...lijktOp.map(knop)));
+    else if (begint.length) uit.push(el('div', { className: 'extra' }, el('p', { textContent: 'Of bedoel je:' }), ...begint.map(knop)));
     return uit;
   }
 
   function toon() {
-    const uitslag = zoeker.zoek(veld.value), { plek } = uitslag;
+    const uitslag = zoeker.zoek(veld.value), { plek: p } = uitslag;
     wis.hidden = !veld.value;
     antwoord.replaceChildren(...teken(uitslag));
-    tas.classList.toggle('zoekt', !!plek || uitslag.soort === 'deel');
-    vakken.forEach((e, code) => { e.classList.toggle('past', !plek && uitslag.begint.includes(code)); e.setAttribute('aria-pressed', code === plek?.code); });
+    vak.classList.toggle('zoekt', !!p || uitslag.soort === 'deel');
+    vakken.forEach((e, code) => { e.classList.toggle('past', !p && uitslag.begint.includes(code)); e.setAttribute('aria-pressed', code === p?.code); });
     alle.forEach(v => {
-      const zelfdeRij = v.rij === plek?.rij, zelfdeKolom = v.kolom === plek?.kolom;
+      const zelfdeRij = v.rij === p?.rij, zelfdeKolom = v.kolom === p?.kolom;
       v.e.classList.toggle('hier', zelfdeRij && zelfdeKolom);
       // Het spoor loopt van de nummers aan de rand tot aan de marker.
-      v.e.classList.toggle('spoor', !!plek && ((zelfdeRij && v.kolom <= plek.kolom) || (zelfdeKolom && v.rij <= plek.rij)));
+      v.e.classList.toggle('spoor', !!p && ((zelfdeRij && v.kolom <= p.kolom) || (zelfdeKolom && v.rij <= p.rij)));
     });
-    nummers.forEach(({ e, soort, n }) => e.classList.toggle('aan', plek?.[soort] === n));
-    if (plek) vakken.get(plek.code).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    nummers.forEach(({ e, soort, n }) => e.classList.toggle('aan', p?.[soort] === n));
+    if (p) vakken.get(p.code).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return uitslag;
   }
 
@@ -94,12 +118,14 @@ function start(indeling, zoeker) {
     if (matchMedia('(pointer: coarse)').matches) veld.blur(); else veld.select();
   });
   wis.addEventListener('click', () => { veld.value = ''; toon(); veld.focus(); });
-  tas.addEventListener('click', e => { const v = e.target.closest('button.vak'); if (v) { veld.blur(); kies(v.dataset.code); } });
+  beheerKnop.addEventListener('click', beheer.menu); beheerKnop.disabled = false;
+  vak.addEventListener('click', e => { const v = e.target.closest('button.vak'); if (v) { veld.blur(); kies(v.dataset.code); } });
   // Met een los toetsenbord mag je gewoon beginnen typen, ook als het codeveld niet gekozen is.
   document.addEventListener('keydown', e => {
+    if ($('venster').open) return;
     if (e.key === 'Escape') { veld.value = ''; toon(); }
     else if (e.target !== veld && e.key.length === 1 && netjes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) veld.focus();
   });
-  toon();
+  bouw();
   if (matchMedia('(pointer: fine)').matches) veld.focus();
 }

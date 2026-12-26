@@ -19,11 +19,11 @@ export function maakZoeker(indeling, kleuren) {
     codes, plaats,
     zoek(tekst) {
       const code = netjes(tekst);
-      if (!code) return { code, soort: 'leeg', begint: [], lijktOp: [] };
+      if (!code) return { code, soort: 'leeg', begint: [], lijktOp: [], bekend: false };
       const lijktOp = codes.filter(c => c !== code && kern(c) === kern(code));
       const begint = codes.filter(c => c !== code && c.startsWith(code));
       const soort = plaats.has(code) ? 'gevonden' : begint.length ? 'deel' : kleur.has(code) ? 'nietInTas' : 'onbekend';
-      return { code, soort, plek: plaats.get(code), begint, lijktOp };
+      return { code, soort, plek: plaats.get(code), begint, lijktOp, bekend: kleur.has(code) };
     }
   };
 }
