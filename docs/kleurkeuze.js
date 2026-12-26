@@ -1,5 +1,5 @@
 // De schermen van de kleurkeuze: laten kiezen, kleurboeken, geschiedenis en favorieten.
-import { MAXSTIFTEN, MAXTITEL, MAXPAGINAS, SFEREN, inSfeer, kiesStiften, kiesPagina, kiesBoek, vrijePaginas, voegBoekToe, wijzigBoek, verwijderBoek, zetPagina, onthoudKeuze, zetFavoriet, verwijderKeuze } from './keuze.js';
+import { MAXSTIFTEN, MAXTITEL, SFEREN, MANIEREN, inSfeer, kiesStiften, drietallen, kiesReeks, kiesSamen, reeksNaam, kiesPagina, kiesBoek, vrijePaginas, voegBoekToe, wijzigBoek, verwijderBoek, zetPagina, onthoudKeuze, zetFavoriet, verwijderKeuze } from './keuze.js';
 import { netjes } from './zoeken.js';
 import { alleKleuren, nuInTas } from './tas.js';
 import { magBewaren, uitleg } from './toestel.js';
@@ -10,8 +10,9 @@ const nieuwId = () => Date.now().toString(36) + '-' + Math.random().toString(36)
 const titelVan = g => [g.boek?.titel, g.pagina && `pagina ${g.pagina}`, g.stiften.length ? aantal(g.stiften.length, 'stift', 'stiften') : null].filter(Boolean).join(' · ');
 
 export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
-  const wens = { boek: 'willekeurig', pagina: true, aantal: 5, sfeer: 'alles' }; // blijft staan zolang de app open is
+  const wens = { boek: 'willekeurig', pagina: true, aantal: 5, sfeer: 'alles', manier: 'verrassing', reeksen: 2 }; // blijft staan zolang de app open is
   let enkelFavoriet = false;
+  const vanOhuhu = new Set(lijst.map(k => k.code));
   const kleuren = () => alleKleuren(lijst, tas.stand);
   const inDeTas = () => { const nu = nuInTas(tas.stand); return tas.stand.raster.filter(c => c && typeof nu[c] === 'number'); };
   const boekVan = id => kleur.data.boeken.find(b => b.id === id);
@@ -23,25 +24,41 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
   const bewaar = async (maak, daarna) => { try { await kleur.wijzig(maak); navigator.storage?.persist?.().catch(() => {}); daarna?.(); } catch (f) { mis(f); } };
 
   // ---- Laten kiezen ----
+  const WIJZE = {
+    verrassing: ['Verrassing', 'Loting: elke combinatie kan.'],
+    reeks: ['Licht, midden, donker', 'Drie tinten van dezelfde kleur, volgens de codes van Ohuhu. Handig om schaduw te kleuren.'],
+    samen: ['Mooi samen', 'Twee of drie reeksen die bij elkaar passen op de kleurencirkel. Elke reeks heeft een lichte, een middelste en een donkere stift.']
+  };
+  const inReeksen = sfeer => drietallen(inDeTas(), kleuren(), sfeer, c => vanOhuhu.has(c));
   function start() {
     const { boeken } = kleur.data, K = kleuren(), tasCodes = inDeTas();
     if (wens.boek !== 'willekeurig' && wens.boek !== 'geen' && !boekVan(wens.boek)) wens.boek = 'willekeurig';
     const boek = el('select', { id: 'keuzeBoek' }, el('option', { value: 'willekeurig', textContent: 'Kies een boek voor mij' }), ...boeken.map(b => el('option', { value: b.id, textContent: b.titel })), el('option', { value: 'geen', textContent: 'Geen kleurboek, enkel stiften' }));
     boek.value = wens.boek;
     const pagina = el('input', { type: 'checkbox', id: 'keuzePagina', checked: wens.pagina }), paginaRij = el('label', { className: 'aanvink' }, pagina, el('span', { textContent: 'Kies ook een pagina die nog niet klaar is' }));
-    const getal = el('output', { id: 'keuzeAantal' }), stap = n => { wens.aantal = Math.min(MAXSTIFTEN, Math.max(0, wens.aantal + n)); kijk(); };
-    const min = el('button', { type: 'button', className: 'knop', textContent: '−', ariaLabel: 'Eén stift minder', onclick: () => stap(-1) }), plus = el('button', { type: 'button', className: 'knop', textContent: '+', ariaLabel: 'Eén stift meer', onclick: () => stap(1) });
+    const getal = el('output', { id: 'keuzeAantal' }), stap = n => { if (wens.manier === 'samen') wens.reeksen = Math.min(3, Math.max(2, wens.reeksen + n)); else wens.aantal = Math.min(MAXSTIFTEN, Math.max(0, wens.aantal + n)); kijk(); };
+    const min = el('button', { type: 'button', className: 'knop', textContent: '−', ariaLabel: 'Eén minder', onclick: () => stap(-1) }), plus = el('button', { type: 'button', className: 'knop', textContent: '+', ariaLabel: 'Eén meer', onclick: () => stap(1) });
     const chips = Object.entries(SFEREN).map(([naam, s]) => {
       const l = inSfeer(tasCodes, K, naam), staal = kiesStiften(l, K, 3, () => .37).map(c => { const i = el('i'); i.style.background = K[c].hex; return i; });
       return el('button', { type: 'button', className: 'sfeer', onclick: () => { wens.sfeer = naam; kijk(); } }, el('span', { className: 'staal' }, ...staal), s.naam);
     });
-    const bericht = p('', 'klein'), ga = knop('Kies voor mij', kiesAlles, 'hoofd');
+    const wijzen = Object.entries(WIJZE).map(([naam, [tekst]]) => el('button', { type: 'button', className: 'sfeer', textContent: tekst, onclick: () => { wens.manier = naam; kijk(); } })), wijzeUitleg = p('', 'klein');
+    const telKop = el('h3'), telRij = el('div', { className: 'teller' }, min, getal, plus), bericht = p('', 'klein'), ga = knop('Kies voor mij', kiesAlles, 'hoofd');
     boek.onchange = () => { wens.boek = boek.value; kijk(); }; pagina.onchange = () => { wens.pagina = pagina.checked; kijk(); };
     const metBoek = () => boeken.length && wens.boek !== 'geen';
     function kijk() {
-      getal.textContent = wens.aantal ? aantal(wens.aantal, 'stift', 'stiften') : 'Geen stiften'; min.disabled = !wens.aantal; plus.disabled = wens.aantal >= MAXSTIFTEN;
+      const vrij = wens.manier === 'verrassing', samen = wens.manier === 'samen';
+      wijzen.forEach((w, i) => w.setAttribute('aria-pressed', Object.keys(WIJZE)[i] === wens.manier)); wijzeUitleg.textContent = WIJZE[wens.manier][1];
+      telKop.textContent = samen ? 'Hoeveel reeksen?' : 'Hoeveel stiften?'; telKop.hidden = telRij.hidden = !vrij && !samen;
+      getal.textContent = samen ? `${wens.reeksen} (${wens.reeksen * 3} stiften)` : wens.aantal ? aantal(wens.aantal, 'stift', 'stiften') : 'Geen stiften';
+      min.disabled = samen ? wens.reeksen <= 2 : !wens.aantal; plus.disabled = samen ? wens.reeksen >= 3 : wens.aantal >= MAXSTIFTEN;
       paginaRij.hidden = !metBoek(); chips.forEach((c, i) => c.setAttribute('aria-pressed', Object.keys(SFEREN)[i] === wens.sfeer));
-      sferen.hidden = !wens.aantal;
+      sferen.hidden = vrij && !wens.aantal;
+      if (!vrij) {
+        const n = new Set(inReeksen(wens.sfeer).map(r => r.naam)).size;
+        bericht.textContent = n ? `${aantal(n, 'reeks', 'reeksen')} in je tas ${n === 1 ? 'past' : 'passen'} bij deze sfeer.` : 'Er zit geen volledige reeks in je tas voor deze sfeer.';
+        ga.disabled = !n; return;
+      }
       const past = inSfeer(tasCodes, K, wens.sfeer).length; bericht.textContent = wens.aantal ? `${aantal(past, 'marker', 'markers')} in je tas ${past === 1 ? 'past' : 'passen'} bij deze sfeer.` : '';
       ga.disabled = !metBoek() && !wens.aantal || (wens.aantal > 0 && !past);
     }
@@ -49,13 +66,20 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
     toon('Kleurkeuze', [
       kleur.fout ? p(kleur.fout.message, 'waarschuwing') : null,
       boeken.length ? el('label', { htmlFor: 'keuzeBoek', textContent: 'Kleurboek' }) : null, boeken.length ? boek : p('Voeg je kleurboeken toe, dan kiest de app ook een boek en een pagina.'), paginaRij,
-      el('h3', { textContent: 'Hoeveel stiften?' }), el('div', { className: 'teller' }, min, getal, plus), sferen,
+      el('h3', { textContent: 'Hoe combineren?' }), el('div', { className: 'sferen', role: 'group', ariaLabel: 'Hoe combineren' }, ...wijzen), wijzeUitleg, telKop, telRij, sferen,
       el('div', { className: 'onderaan' }, regel('Mijn kleurboeken', boeken.length ? aantal(boeken.length, 'kleurboek', 'kleurboeken') : 'Nog geen kleurboek toegevoegd', boekenLijst),
         regel('Geschiedenis en favorieten', kleur.data.geschiedenis.length ? `${aantal(kleur.data.geschiedenis.length, 'keuze', 'keuzes')} bewaard` : 'Nog niets gekozen', geschiedenis))], [ga]);
     kijk();
   }
 
   const lootStiften = (n, al = [], niet = []) => kiesStiften(inSfeer(inDeTas(), kleuren(), wens.sfeer).filter(c => !niet.includes(c)), kleuren(), n, Math.random, al);
+  // Kiest de stiften volgens de gekozen manier. Geeft null als er geen combinatie te vinden is.
+  function kiesKleuren(niet = null) {
+    if (wens.manier === 'verrassing') return { manier: 'verrassing', stiften: lootStiften(wens.aantal) };
+    const l = inReeksen(wens.sfeer);
+    if (wens.manier === 'reeks') { const r = kiesReeks(l, Math.random, niet); return r && { manier: 'reeks', stiften: r.codes }; }
+    const s = kiesSamen(l, wens.reeksen); return s && { manier: s.manier, stiften: s.reeksen.flatMap(r => r.codes) };
+  }
   function kiesAlles() {
     const { boeken } = kleur.data; let boek = null, pagina = null;
     if (boeken.length && wens.boek !== 'geen') {
@@ -63,14 +87,22 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
       if (wens.pagina && boek) pagina = kiesPagina(boek);
       if (!boek || (wens.pagina && !pagina)) return toon('Alles is klaar', [p(boek ? `In ${boek.titel} zijn alle pagina's al klaar.` : 'In al je kleurboeken zijn alle pagina\'s al klaar.'), p('Kies een ander boek, of zet bij Mijn kleurboeken een pagina terug op niet klaar.')], [knop('Terug', start, 'hoofd')]);
     }
-    uitslag({ boek: boek && { id: boek.id, titel: boek.titel }, pagina, sfeer: wens.sfeer, stiften: lootStiften(wens.aantal) });
+    const kleurig = kiesKleuren();
+    if (!kleurig) return toon('Geen combinatie gevonden', [p(`Met de markers in je tas vindt de app geen ${wens.reeksen} reeksen die samen passen bij deze sfeer.`), p('Kies minder reeksen of een andere sfeer.')], [knop('Terug', start, 'hoofd')]);
+    uitslag({ boek: boek && { id: boek.id, titel: boek.titel }, pagina, sfeer: wens.sfeer, ...kleurig });
   }
 
   // Een marker met zijn plaats in de tas, zoals hij daar nu echt zit.
-  function stiftRij(code, extra) {
+  function stiftRij(code, extra, tint) {
     const nu = nuInTas(tas.stand)[code], K = kleuren()[code];
-    return el('li', {}, dop(code, K?.hex ?? tas.oudeKleur(code) ?? '#888888'), el('span', { className: 'waar' }, el('strong', { textContent: typeof nu === 'number' ? waar(nu).replace('rij', 'Rij') : 'Niet in de tas' }), el('span', { textContent: K?.familie ?? '' })), extra ?? '');
+    return el('li', {}, dop(code, K?.hex ?? tas.oudeKleur(code) ?? '#888888'), el('span', { className: 'waar' }, el('strong', { textContent: typeof nu === 'number' ? waar(nu).replace('rij', 'Rij') : 'Niet in de tas' }), el('span', { textContent: [tint, K?.familie].filter(Boolean).join(' · ') })), extra ?? '');
   }
+  // Reeksen staan apart, telkens van licht naar donker.
+  function stiftLijst(k, extra = () => null) {
+    if (k.manier === 'verrassing') return [el('ol', { className: 'stappen stiften' }, ...k.stiften.map(c => stiftRij(c, extra(c))))];
+    return Array.from({ length: k.stiften.length / 3 }, (_, i) => k.stiften.slice(i * 3, i * 3 + 3)).flatMap(r => [el('h4', { textContent: `Reeks ${reeksNaam(r[0]) ?? ''}` }), el('ol', { className: 'stappen stiften' }, ...r.map((c, i) => stiftRij(c, null, ['Licht', 'Midden', 'Donker'][i])))]);
+  }
+  const kopVan = k => aantal(k.stiften.length, 'stift', 'stiften') + (k.sfeer === 'alles' ? '' : ` · ${SFEREN[k.sfeer].naam.toLowerCase()}`) + (k.manier === 'verrassing' ? '' : ` · ${MANIEREN[k.manier].toLowerCase()}`);
   const boekBlok = (k, ...knoppen) => el('div', { className: 'boekblok' }, el('div', {}, el('strong', { textContent: k.boek.titel }), k.pagina ? el('span', { textContent: `Pagina ${k.pagina}` }) : ''), ...knoppen);
 
   function uitslag(k) {
@@ -81,12 +113,13 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
       if (wens.boek === 'willekeurig' && kleur.data.boeken.filter(x => !wens.pagina || vrijePaginas(x).length).length > 1) knoppen.push(knop('Ander boek', ander));
       if (k.pagina && vrijePaginas(b).length > 1) knoppen.push(knop('Andere pagina', () => opnieuw({ pagina: kiesPagina(b, Math.random, k.pagina) })));
     }
-    const pot = inSfeer(inDeTas(), kleuren(), k.sfeer).length;
+    const vrij = k.manier === 'verrassing', pot = vrij ? inSfeer(inDeTas(), kleuren(), k.sfeer).length : 0;
+    const anders = vrij ? pot > k.stiften.length && tekstknop('Andere stiften', () => opnieuw({ stiften: lootStiften(k.stiften.length) })) : tekstknop(k.manier === 'reeks' ? 'Andere reeks' : 'Andere combinatie', () => opnieuw(kiesKleuren(reeksNaam(k.stiften[0])) ?? {}));
     toon('Dit is je keuze', [
       k.boek ? boekBlok(k, ...knoppen) : null,
-      k.stiften.length ? el('div', { className: 'tussenkop' }, el('h3', { textContent: aantal(k.stiften.length, 'stift', 'stiften') + (k.sfeer === 'alles' ? '' : ` · ${SFEREN[k.sfeer].naam.toLowerCase()}`) }), pot > k.stiften.length ? tekstknop('Andere stiften', () => opnieuw({ stiften: lootStiften(k.stiften.length) })) : '') : null,
-      k.stiften.length && k.stiften.length < wens.aantal ? p(`Er passen maar ${pot} markers uit je tas bij deze sfeer.`, 'klein') : null,
-      k.stiften.length ? el('ol', { className: 'stappen stiften' }, ...k.stiften.map(c => stiftRij(c, pot > k.stiften.length ? el('button', { type: 'button', className: 'knop', textContent: 'Andere', ariaLabel: `Andere stift dan ${c}`, onclick: () => { const rest = k.stiften.filter(x => x !== c), [n] = lootStiften(1, rest, [c]); opnieuw({ stiften: k.stiften.map(x => x === c ? n : x) }); } }) : null))) : null,
+      k.stiften.length ? el('div', { className: 'tussenkop' }, el('h3', { textContent: kopVan(k) }), anders || '') : null,
+      vrij && k.stiften.length && k.stiften.length < wens.aantal ? p(`Er passen maar ${pot} markers uit je tas bij deze sfeer.`, 'klein') : null,
+      ...stiftLijst(k, c => pot > k.stiften.length ? el('button', { type: 'button', className: 'knop', textContent: 'Andere', ariaLabel: `Andere stift dan ${c}`, onclick: () => { const rest = k.stiften.filter(x => x !== c), [n] = lootStiften(1, rest, [c]); opnieuw({ stiften: k.stiften.map(x => x === c ? n : x) }); } }) : null),
       magBewaren ? null : p('De geschiedenis onthoudt je keuzes enkel in de app op je beginscherm.', 'klein')
     ], [knop('Terug', start), knop('Ik neem deze', () => neem(k), 'hoofd')]);
   }
@@ -112,7 +145,7 @@ export function maakKleurkeuze({ lijst, tas, kleur, toonInTas }) {
     const b = g.boek && boekVan(g.boek.id), inTas = g.stiften.filter(c => tas.stand.raster.includes(c)); let vink = null;
     if (b && g.pagina && g.pagina <= b.paginas) { const v = el('input', { type: 'checkbox', id: 'paginaKlaar', checked: b.klaar.includes(g.pagina), onchange: () => bewaar(nu => zetPagina(nu, b.id, g.pagina, v.checked)) }); vink = el('label', { className: 'aanvink' }, v, el('span', { textContent: `Pagina ${g.pagina} is klaar` })); }
     toon(g.boek ? 'Keuze' : titelVan(g), [g.boek ? boekBlok(g, ster(g, () => bekijk(id))) : el('div', { className: 'tussenkop' }, p(datum(g.tijd), 'klein'), ster(g, () => bekijk(id))), g.boek ? p(datum(g.tijd), 'klein') : null, vink,
-      g.stiften.length ? el('ol', { className: 'stappen stiften' }, ...g.stiften.map(c => stiftRij(c))) : null, tekstknop('Uit de geschiedenis halen', () => { const weg = () => bewaar(nu => verwijderKeuze(nu, id), geschiedenis); if (!g.favoriet) return weg(); toon('Favoriet verwijderen?', [p('Deze keuze is een favoriet. Ze verdwijnt uit je geschiedenis.')], [knop('Annuleren', () => bekijk(id)), knop('Verwijderen', weg, 'hoofd')]); })],
+      g.stiften.length ? el('h3', { textContent: kopVan(g) }) : null, ...stiftLijst(g), tekstknop('Uit de geschiedenis halen', () => { const weg = () => bewaar(nu => verwijderKeuze(nu, id), geschiedenis); if (!g.favoriet) return weg(); toon('Favoriet verwijderen?', [p('Deze keuze is een favoriet. Ze verdwijnt uit je geschiedenis.')], [knop('Annuleren', () => bekijk(id)), knop('Verwijderen', weg, 'hoofd')]); })],
     [knop('Terug', geschiedenis), inTas.length ? knop('Toon in de tas', () => { sluitNaarBoven(); toonInTas(titelVan(g), inTas); }, 'hoofd') : null]);
   }
 

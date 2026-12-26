@@ -1,6 +1,6 @@
 // Bewaart de app op het toestel, zodat ze zonder internet werkt.
 // VERSIE wordt ingevuld door: node controle/versie.mjs --zet
-const VERSIE = '22-01611f2c';
+const VERSIE = '24-741d7400';
 const VOOR = 'wegwijzer-', OPSLAG = VOOR + VERSIE;
 const BESTANDEN = ['./', 'stijl.css', 'app.js', 'zoeken.js', 'toestel.js', 'cirkel.js', 'tas.js', 'opslag.js', 'beheer.js', 'rekenaar.js', 'keuze.js', 'kleurkeuze.js', 'venster.js', 'scherm.js', 'manifest.json', 'data/indeling.json', 'data/kleuren.json', 'iconen/icoon-180.png', 'iconen/icoon-192.png', 'iconen/icoon-512.png'];
 

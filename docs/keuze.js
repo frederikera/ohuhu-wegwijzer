@@ -1,6 +1,7 @@
 // De regels van de kleurkeuze: sferen, willekeurig kiezen, kleurboeken, geschiedenis en favorieten. Geen scherm en geen opslag.
 //   boeken         { id, titel, paginas, klaar: [nummers] }
-//   geschiedenis   { id, tijd, boek: { id, titel } of null, pagina, sfeer, stiften: [codes], favoriet }, nieuwste eerst
+//   geschiedenis   { id, tijd, boek: { id, titel } of null, pagina, sfeer, manier, stiften: [codes], favoriet }, nieuwste eerst
+//                  Is de manier geen verrassing, dan staan de stiften per drie: licht, midden, donker.
 import { oklab } from './cirkel.js';
 
 export const MAXSTIFTEN = 20, MAXPAGINAS = 500, MAXTITEL = 80, MAXBOEKEN = 200, MAXGESCHIEDENIS = 100, MAXFAVORIETEN = 300;
@@ -27,6 +28,51 @@ export function kiesStiften(codes, kleuren, aantal, toeval = Math.random, al = [
   const ver = (a, b) => Math.hypot(...lab[a].map((v, i) => v - lab[b][i]));
   for (const minst of [.12, .08, .05, 0]) for (const c of pot) if (uit.length < aantal && !uit.includes(c) && [...uit, ...al].every(x => ver(x, c) >= minst)) uit.push(c);
   return uit;
+}
+
+// ---- Hoe combineren ----
+// Een code van Ohuhu bestaat uit letters (kleurfamilie), één cijfer (hoe fel) en een of twee cijfers (hoe donker).
+// Kleuren met dezelfde letters en hetzelfde eerste cijfer vormen een reeks: die mengen volgens Ohuhu goed.
+export const MANIEREN = { verrassing: 'Verrassing', reeks: 'Licht, midden, donker', buur: 'Buurkleuren', tegen: 'Tegengestelde kleuren', drie: 'Drie hoeken van de kleurencirkel' };
+export const reeksNaam = code => /^([A-Z]+\d)\d{1,2}$/.exec(code)?.[1] ?? null;
+const hoek = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+
+// Alle drietallen licht, midden, donker die in een sfeer passen. 'bekend' zegt of een code uit de lijst van Ohuhu komt.
+export function drietallen(codes, kleuren, sfeer, bekend = () => true) {
+  const groepen = new Map(), { past } = SFEREN[sfeer];
+  for (const c of codes) { const n = bekend(c) && !c.startsWith('FY') && reeksNaam(c); if (n) groepen.set(n, [...(groepen.get(n) ?? []), meet(c, kleuren[c])]); } // FY is fluo: elke code is daar een andere kleur
+  const uit = [];
+  for (const [naam, l] of groepen) {
+    l.sort((a, b) => b.L - a.L);
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) for (let k = j + 1; k < l.length; k++) {
+      const d = [l[i], l[j], l[k]]; if (d[0].L - d[1].L < .05 || d[1].L - d[2].L < .05) continue; // duidelijk verschil tussen de drie
+      if (d.some(x => d.some(y => x.C > .03 && y.C > .03 && hoek(x.h, y.h) > 35))) continue; // zelfde kleur, enkel lichter of donkerder
+      if (!past(d[1]) || d.filter(past).length < 2 || (sfeer === 'pastel' && d[2].L < .74)) continue;
+      const a = d.reduce((s, x) => s + x.lab[1], 0) / 3, b = d.reduce((s, x) => s + x.lab[2], 0) / 3;
+      uit.push({ naam, codes: d.map(x => x.code), C: Math.hypot(a, b), h: (Math.atan2(b, a) * 180 / Math.PI + 360) % 360 });
+    }
+  }
+  return uit;
+}
+// Elke reeks heeft evenveel kans, ook als er weinig drietallen in zitten.
+function lootReeks(lijst, toeval) { const namen = [...new Set(lijst.map(r => r.naam))], n = namen[Math.floor(toeval() * namen.length)], l = lijst.filter(r => r.naam === n); return l[Math.floor(toeval() * l.length)] ?? null; }
+export const kiesReeks = (lijst, toeval = Math.random, niet = null) => lootReeks(lijst.some(r => r.naam !== niet) ? lijst.filter(r => r.naam !== niet) : lijst, toeval);
+
+// Welke hoek op de kleurencirkel hoort er bij de volgende reeks?
+const VERBAND = {
+  buur: [(h, a) => hoek(h, a) >= 25 && hoek(h, a) <= 60, (h, a, b) => hoek(h, a) >= 25 && hoek(h, b) >= 25 && Math.min(hoek(h, a), hoek(h, b)) <= 60],
+  tegen: [(h, a) => hoek(h, a) >= 155, (h, a, b) => Math.min(hoek(h, a), hoek(h, b)) >= 25 && Math.min(hoek(h, a), hoek(h, b)) <= 60],
+  drie: [(h, a) => hoek(h, a) >= 100 && hoek(h, a) <= 140, (h, a, b) => hoek(h, a) >= 100 && hoek(h, b) >= 100]
+};
+// Twee of drie reeksen die samen passen. Geeft { manier, reeksen } of null als het met deze markers niet lukt.
+export function kiesSamen(lijst, aantal, toeval = Math.random) {
+  const kleurig = lijst.filter(r => r.C > .04), wegen = loting(aantal === 3 ? ['buur', 'tegen', 'drie'] : ['buur', 'tegen'], toeval); // grijs heeft geen vaste plaats op de cirkel
+  for (const manier of wegen) for (let poging = 0; poging < 300; poging++) {
+    const reeksen = [lootReeks(kleurig, toeval)]; if (!reeksen[0]) return null;
+    while (reeksen.length < aantal) { const r = lootReeks(kleurig.filter(r => !reeksen.some(x => x.naam === r.naam) && VERBAND[manier][reeksen.length - 1](r.h, ...reeksen.map(x => x.h))), toeval); if (!r) break; reeksen.push(r); }
+    if (reeksen.length === aantal) return { manier, reeksen };
+  }
+  return null;
 }
 
 // ---- Kleurboeken ----
@@ -74,8 +120,8 @@ export function keurKeuze(k) {
   eis(isObject(k) && k.versie === 1, 'versie van de kleurkeuze'); eis(Array.isArray(k.boeken) && k.boeken.length <= MAXBOEKEN, 'kleurboeken'); eis(Array.isArray(k.geschiedenis) && k.geschiedenis.length <= MAXGESCHIEDENIS + MAXFAVORIETEN, 'geschiedenis');
   const boeken = k.boeken.map(b => { eis(isObject(b) && isId(b.id) && isTitel(b.titel) && isPagina(b.paginas) && Array.isArray(b.klaar) && b.klaar.every(n => isPagina(n, b.paginas)), 'kleurboek'); uniek(b.klaar, 'pagina'); return { id: b.id, titel: b.titel, paginas: b.paginas, klaar: [...b.klaar] }; });
   const geschiedenis = k.geschiedenis.map(g => {
-    eis(isObject(g) && isId(g.id) && typeof g.tijd === 'string' && g.tijd.length <= 40 && (g.boek === null || (isObject(g.boek) && isId(g.boek.id) && isTitel(g.boek.titel))) && (g.pagina === null || (g.boek && isPagina(g.pagina))) && Object.hasOwn(SFEREN, g.sfeer) && Array.isArray(g.stiften) && g.stiften.length <= MAXSTIFTEN && g.stiften.every(c => typeof c === 'string' && /^[A-Z0-9]{1,7}$/.test(c)) && typeof g.favoriet === 'boolean', 'geschiedenis');
-    uniek(g.stiften, 'stiften'); return { id: g.id, tijd: g.tijd, boek: g.boek && { id: g.boek.id, titel: g.boek.titel }, pagina: g.pagina, sfeer: g.sfeer, stiften: [...g.stiften], favoriet: g.favoriet };
+    eis(isObject(g) && isId(g.id) && typeof g.tijd === 'string' && g.tijd.length <= 40 && (g.boek === null || (isObject(g.boek) && isId(g.boek.id) && isTitel(g.boek.titel))) && (g.pagina === null || (g.boek && isPagina(g.pagina))) && Object.hasOwn(SFEREN, g.sfeer) && Object.hasOwn(MANIEREN, g.manier ?? 'verrassing') && Array.isArray(g.stiften) && g.stiften.length <= MAXSTIFTEN && g.stiften.every(c => typeof c === 'string' && /^[A-Z0-9]{1,7}$/.test(c)) && typeof g.favoriet === 'boolean', 'geschiedenis');
+    uniek(g.stiften, 'stiften'); if ((g.manier ?? 'verrassing') !== 'verrassing') eis(g.stiften.length > 0 && g.stiften.length % 3 === 0, 'reeksen'); return { id: g.id, tijd: g.tijd, boek: g.boek && { id: g.boek.id, titel: g.boek.titel }, pagina: g.pagina, sfeer: g.sfeer, manier: g.manier ?? 'verrassing', stiften: [...g.stiften], favoriet: g.favoriet };
   });
   uniek(boeken.map(b => b.id), 'kleurboek'); uniek(geschiedenis.map(g => g.id), 'geschiedenis');
   return { versie: 1, boeken, geschiedenis };

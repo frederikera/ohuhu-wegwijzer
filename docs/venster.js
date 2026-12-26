@@ -21,11 +21,14 @@ function herstel() { const naar = stond, zet = () => { if (!venster.open && scro
 venster.addEventListener('close', () => { if (!venster.open) { bijWissel(); venster.replaceChildren(); herstel(); } });
 // Het toetsenbord van de iPad schuift over de app. Houd het venster in het stuk dat zichtbaar blijft, zodat de knoppen bereikbaar zijn.
 const zicht = window.visualViewport;
+// De iPad meldt bij het openen of vernieuwen soms een verkeerde hoogte. Tel ze dus enkel mee als er echt een tekstveld in gebruik is.
 function pasAan() {
-  const onder = zicht.scale > 1.05 ? 0 : Math.max(0, document.documentElement.clientHeight - zicht.offsetTop - zicht.height), toetsen = onder > 120;
+  if (!zicht) return;
+  const typt = venster.open && document.activeElement?.matches('#venster :is(input:not([type=checkbox], [type=color], [type=file]), textarea)');
+  const onder = !typt || zicht.scale > 1.05 || zicht.height < 150 ? 0 : Math.max(0, document.documentElement.clientHeight - zicht.offsetTop - zicht.height), toetsen = onder > 120;
   venster.style.setProperty('--zicht-boven', toetsen ? `${Math.max(0, zicht.offsetTop)}px` : '0px'); venster.style.setProperty('--zicht-onder', toetsen ? `${onder}px` : '0px');
 }
-if (zicht) { zicht.addEventListener('resize', pasAan); zicht.addEventListener('scroll', pasAan); }
+if (zicht) { zicht.addEventListener('resize', pasAan); zicht.addEventListener('scroll', pasAan); venster.addEventListener('focusin', pasAan); }
 export const sluit = () => venster.close();
 export const sluitNaarBoven = () => { stond = 0; venster.close(); };
 export function toon(titel, inhoud, knoppen = []) {
@@ -35,6 +38,6 @@ export function toon(titel, inhoud, knoppen = []) {
   venster.replaceChildren(el('div', { className: 'kop' }, kop, el('button', { type: 'button', className: 'sluit', ariaLabel: 'Sluiten', textContent: '×', onclick: sluit })),
     el('div', { className: 'inhoud' }, ...inhoud.filter(Boolean)), knoppen.length ? el('div', { className: 'knoppen' }, ...knoppen.filter(Boolean)) : '');
   if (!venster.open) { stond = scrollY; venster.showModal(); }
-  kop.focus(); venster.querySelector('.inhoud').scrollTop = plaats;
+  kop.focus(); pasAan(); venster.querySelector('.inhoud').scrollTop = plaats;
 }
 export const mis = fout => { console.error(fout); toon('Dat is niet gelukt', [p(fout.message), p('Er is niets gewijzigd.')], [knop('Sluiten', sluit, 'hoofd')]); };
